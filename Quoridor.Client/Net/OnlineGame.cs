@@ -33,7 +33,7 @@ public sealed class OnlineGame
     private bool _helpOpen;
     private int _waitingCount = 1;
     private int _tick;
-    private string? _gameOverReason;
+    private GameOverNotice? _gameOver;
     private string? _disconnectReason;
 
     private OnlineGame(PacketStream stream, string server)
@@ -99,6 +99,9 @@ public sealed class OnlineGame
 
     private bool HandlePacket(Packet packet)
     {
+        // 게임이 끝난 뒤 늦게 도착한 패킷은 무시 (종료 화면이 이전 상태로 바뀌지 않도록)
+        if (_gameOver != null) return true;
+
         switch (packet)
         {
             case WaitingNotice w:
@@ -120,7 +123,7 @@ public sealed class OnlineGame
                 break;
 
             case GameOverNotice over:
-                _gameOverReason = over.Reason;
+                _gameOver = over;
                 break;
         }
 
@@ -131,7 +134,7 @@ public sealed class OnlineGame
     private async Task<bool> HandleInputAsync(string? line)
     {
         // 게임이 끝났거나 연결이 끊긴 화면에서는 Enter 로 종료
-        if (line == null || _gameOverReason != null || _disconnectReason != null)
+        if (line == null || _gameOver != null || _disconnectReason != null)
             return false;
 
         if (_helpOpen)
@@ -180,7 +183,7 @@ public sealed class OnlineGame
 
     private bool HandleDisconnected(string reason)
     {
-        if (_gameOverReason != null) return true; // 게임이 끝난 뒤 서버가 끊은 것은 무시
+        if (_gameOver != null) return true; // 게임이 끝난 뒤 서버가 끊은 것은 무시
         _disconnectReason = reason;
         Redraw();
         return true;
@@ -200,7 +203,7 @@ public sealed class OnlineGame
     {
         if (_disconnectReason != null)
         {
-            Renderer.RenderConnectionError(_server, _disconnectReason);
+            Renderer.RenderDisconnected(_server, _disconnectReason);
             return;
         }
         if (_helpOpen)
@@ -215,9 +218,9 @@ public sealed class OnlineGame
         }
 
         var session = new SessionInfo(_myId, _roomId, _server);
-        if (_gameOverReason != null)
+        if (_gameOver != null)
         {
-            Renderer.RenderGameOver(_game, session, _gameOverReason);
+            Renderer.RenderGameOver(_game, session, _gameOver.WinnerId, _gameOver.Reason);
             return;
         }
 

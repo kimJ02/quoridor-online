@@ -25,6 +25,8 @@ public class CommandParserTests
     [InlineData("e3v", WallOrientation.Vertical)]
     [InlineData("wall e3 h", WallOrientation.Horizontal)]
     [InlineData("w e3v", WallOrientation.Vertical)]
+    [InlineData("e3 h", WallOrientation.Horizontal)] // 띄어 써도 됨
+    [InlineData("e3 v", WallOrientation.Vertical)]
     public void 벽_명령(string input, WallOrientation orientation)
     {
         var command = CommandParser.Parse(input);

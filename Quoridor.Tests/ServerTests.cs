@@ -110,6 +110,42 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(1, (await carol.WaitForAsync<WaitingNotice>()).WaitingCount);
     }
 
+    [Fact]
+    public async Task 같은_닉네임이면_뒤_사람_이름에_번호가_붙는다()
+    {
+        var first = await ConnectAsync("Same");
+        await first.WaitForAsync<WaitingNotice>();
+        await ConnectAsync("Same");
+
+        var state = (await first.WaitForAsync<StateUpdate>()).State;
+        Assert.Equal(new[] { "Same", "Same(2)" }, state.Players.Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task 잘못된_패킷을_보낸_접속만_끊기고_서버는_계속_동작한다()
+    {
+        var alice = await ConnectAsync("Alice"); // 서버가 켜질 때까지 기다리는 역할도 한다
+        await alice.WaitForAsync<WaitingNotice>();
+
+        using var bad = new TcpClient();
+        await bad.ConnectAsync(IPAddress.Loopback, _port);
+        byte[] frame = { 0, 0, 0, 2, (byte)'{', (byte)'}' }; // 길이 2 + "{}" ("type" 없음)
+        await bad.GetStream().WriteAsync(frame);
+
+        try
+        {
+            var buffer = new byte[1];
+            Assert.Equal(0, await bad.GetStream().ReadAsync(buffer).AsTask().WaitAsync(Timeout)); // 서버가 끊음
+        }
+        catch (IOException)
+        {
+            // 강제 종료(RST)로 끊긴 경우도 정상
+        }
+
+        var bob = await ConnectAsync("Bob"); // 다른 사람은 정상적으로 매칭된다
+        Assert.Equal(2, (await bob.WaitForAsync<GameStartNotice>()).YourPlayerId);
+    }
+
     // ------------------------------------------------------------------
 
     /// <summary>두 명을 접속시켜 게임 시작 상태까지 진행한다.</summary>

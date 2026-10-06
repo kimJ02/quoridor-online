@@ -55,11 +55,11 @@ public static class Renderer
     }
 
     /// <summary>마지막 보드 위에 승리/패배 배너</summary>
-    public static void RenderGameOver(Game game, SessionInfo session, string reason)
+    public static void RenderGameOver(Game game, SessionInfo session, int winnerId, string reason)
     {
         RenderGame(game, session, Array.Empty<Position>(), null);
 
-        var winner = game.Winner!;
+        var winner = game.Players.First(p => p.Id == winnerId);
         bool iWon = winner.Id == session.MyPlayerId;
         var pc = Theme.Of(winner);
         const int width = 66;
@@ -146,6 +146,24 @@ public static class Renderer
         return bar.ToString();
     }
 
+    /// <summary>게임 도중에 서버와의 연결이 끊긴 화면 (처음 접속 실패는 RenderConnectionError)</summary>
+    public static void RenderDisconnected(string server, string message)
+    {
+        var sb = TitleScreen();
+        string indent = Margin + "    ";
+
+        sb.Append(indent).AppendLine(ErrorMessage($"서버와의 연결이 끊어졌습니다  {server}"));
+        sb.AppendLine();
+        sb.Append(indent).AppendLine(Paint(message, Theme.Text));
+        sb.AppendLine();
+        sb.Append(indent).AppendLine(Paint("- 서버 프로그램이 종료되었거나 네트워크가 끊겼을 수 있습니다.", Theme.Dim));
+        sb.Append(indent).AppendLine(Paint("- 서버가 켜져 있는지 확인한 뒤 클라이언트를 다시 실행하세요.", Theme.Dim));
+        sb.AppendLine();
+        sb.Append(Margin).Append(Paint("Enter 를 누르면 종료합니다", Theme.Dim)).Append(" ");
+        Console.Write(sb.ToString());
+    }
+
+    /// <summary>처음 서버에 접속하지 못했을 때의 화면</summary>
     public static void RenderConnectionError(string server, string message)
     {
         var sb = TitleScreen();

@@ -37,6 +37,10 @@ public static class CommandParser
                 return ParseWall(tokens[1][..^1], tokens[1][^1..]);
         }
 
+        // "e3 h" 처럼 띄어 쓴 벽 명령
+        if (tokens.Length == 2 && tokens[1] is "h" or "v")
+            return ParseWall(tokens[0], tokens[1]);
+
         if (tokens.Length == 1)
         {
             var t = tokens[0];

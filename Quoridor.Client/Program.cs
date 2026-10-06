@@ -17,7 +17,8 @@ Console.Write(Ansi.Reset + Ansi.ClearScreen);
 static string Ask(string label, string fallback)
 {
     Renderer.WriteFieldPrompt(label, fallback);
-    var input = Console.ReadLine()?.Trim('﻿', ' ', '\t');
+    const char ByteOrderMark = (char)0xFEFF; // 파이프로 입력을 넘길 때 맨 앞에 붙을 수 있는 문자
+    var input = Console.ReadLine()?.Trim(ByteOrderMark, ' ', '\t');
     return string.IsNullOrEmpty(input) ? fallback : input;
 }
 

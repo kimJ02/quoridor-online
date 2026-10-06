@@ -64,9 +64,14 @@ public sealed class ClientSession
         {
             reason = "연결이 끊어짐";
         }
-        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or NotSupportedException)
         {
+            // NotSupportedException: "type" 필드가 없는 JSON 등
             reason = $"잘못된 패킷 ({ex.Message})";
+        }
+        catch (Exception ex)
+        {
+            reason = $"처리 중 오류 ({ex.GetType().Name}: {ex.Message})";
         }
         finally
         {

@@ -45,12 +45,12 @@ public static class Ansi
     /// <summary>콘솔에 표시될 폭. 한글·한자 등 전각 문자는 2칸, 나머지는 1칸으로 센다.</summary>
     public static int DisplayWidth(string text) => text.Sum(ch => IsWide(ch) ? 2 : 1);
 
-    private static bool IsWide(char ch) =>
-        ch is >= 'ᄀ' and <= 'ᅟ'   // 한글 자모
-           or >= '⺀' and <= '꓏'   // 한중일 부수·한자·기호
-           or >= '가' and <= '힣'   // 한글 음절 (가 ~ 힣)
-           or >= '豈' and <= '﫿'   // 한중일 호환 한자
-           or >= '＀' and <= '｠';  // 전각 영문·기호
+    private static bool IsWide(char ch) => (int)ch is
+           >= 0x1100 and <= 0x115F   // 한글 자모
+        or >= 0x2E80 and <= 0xA4CF   // 한중일 부수·한자·기호
+        or >= 0xAC00 and <= 0xD7A3   // 한글 음절 (가 ~ 힣)
+        or >= 0xF900 and <= 0xFAFF   // 한중일 호환 한자
+        or >= 0xFF00 and <= 0xFF60;  // 전각 영문·기호
 
     public static string PadRight(string text, int width) =>
         text + new string(' ', Math.Max(0, width - DisplayWidth(text)));

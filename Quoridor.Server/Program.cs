@@ -47,3 +47,7 @@ catch (SocketException ex)
 {
     Log.Error("SERVER", $"서버를 시작할 수 없습니다: {ex.Message}");
 }
+finally
+{
+    Log.Flush();
+}
