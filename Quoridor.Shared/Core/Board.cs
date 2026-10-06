@@ -40,6 +40,10 @@ public class Board
     /// </summary>
     public string? CheckWallGeometry(Wall w)
     {
+        // 네트워크로 받은 값은 enum 범위 밖일 수 있다 (예: Orientation = 5)
+        if (!Enum.IsDefined(w.Orientation))
+            return "벽 방향이 올바르지 않습니다.";
+
         if (w.Row < 0 || w.Row >= WallGridSize || w.Col < 0 || w.Col >= WallGridSize)
             return $"벽 기준 칸은 a1 ~ {(char)('a' + WallGridSize - 1)}{WallGridSize} 범위여야 합니다.";
 

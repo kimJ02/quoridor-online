@@ -25,8 +25,6 @@ public static class Ansi
     public const string Bold = "\x1b[1m";
     public const string DefaultBg = "\x1b[49m";
     public const string ClearScreen = "\x1b[2J\x1b[3J\x1b[H";
-    public const string HideCursor = "\x1b[?25l";
-    public const string ShowCursor = "\x1b[?25h";
 
     public static string Fg(Rgb c) => $"\x1b[38;2;{c.R};{c.G};{c.B}m";
     public static string Bg(Rgb c) => $"\x1b[48;2;{c.R};{c.G};{c.B}m";
@@ -44,16 +42,15 @@ public static class Ansi
     /// <summary>배경색만 칠한 빈 블록 (그래픽 요소용)</summary>
     public static string Block(int width, Rgb bg) => Bg(bg) + new string(' ', width) + Reset;
 
-    /// <summary>한글 등 전각 문자를 2칸으로 계산한 표시 폭</summary>
-    public static int DisplayWidth(string text)
-    {
-        int width = 0;
-        foreach (char ch in text)
-            width += ch >= 0x1100 && (ch <= 0x115F || (ch >= 0x2E80 && ch <= 0xA4CF) ||
-                                      (ch >= 0xAC00 && ch <= 0xD7A3) || (ch >= 0xF900 && ch <= 0xFAFF) ||
-                                      (ch >= 0xFF00 && ch <= 0xFF60)) ? 2 : 1;
-        return width;
-    }
+    /// <summary>콘솔에 표시될 폭. 한글·한자 등 전각 문자는 2칸, 나머지는 1칸으로 센다.</summary>
+    public static int DisplayWidth(string text) => text.Sum(ch => IsWide(ch) ? 2 : 1);
+
+    private static bool IsWide(char ch) =>
+        ch is >= 'ᄀ' and <= 'ᅟ'   // 한글 자모
+           or >= '⺀' and <= '꓏'   // 한중일 부수·한자·기호
+           or >= '가' and <= '힣'   // 한글 음절 (가 ~ 힣)
+           or >= '豈' and <= '﫿'   // 한중일 호환 한자
+           or >= '＀' and <= '｠';  // 전각 영문·기호
 
     public static string PadRight(string text, int width) =>
         text + new string(' ', Math.Max(0, width - DisplayWidth(text)));

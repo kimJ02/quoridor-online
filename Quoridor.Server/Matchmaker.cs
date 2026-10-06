@@ -16,11 +16,6 @@ public sealed class Matchmaker
         _playersPerRoom = playersPerRoom;
     }
 
-    public int RoomCount
-    {
-        get { lock (_sync) return _rooms.Count; }
-    }
-
     public async Task EnqueueAsync(ClientSession session)
     {
         GameRoom? room = null;

@@ -9,6 +9,8 @@ public record HistoryEntry(int Turn, Player Player, string Text);
 /// </summary>
 public class Game
 {
+    private const string GameOverMessage = "이미 끝난 게임입니다.";
+
     private readonly List<Player> _players;
     private readonly List<HistoryEntry> _history = new();
 
@@ -95,6 +97,11 @@ public class Game
         error = "";
         var player = CurrentPlayer;
 
+        if (Winner != null)
+        {
+            error = GameOverMessage;
+            return false;
+        }
         if (!Board.IsInside(target))
         {
             error = "보드 밖의 칸입니다.";
@@ -119,6 +126,11 @@ public class Game
     {
         var player = CurrentPlayer;
 
+        if (Winner != null)
+        {
+            error = GameOverMessage;
+            return false;
+        }
         if (player.WallsLeft <= 0)
         {
             error = "남은 벽이 없습니다.";

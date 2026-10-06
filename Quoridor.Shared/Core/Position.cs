@@ -18,7 +18,7 @@ public readonly record struct Position(int Row, int Col)
 
     public override string ToString() => $"{(char)('a' + Col)}{Row + 1}";
 
-    /// <summary>"e5" 형태의 문자열을 좌표로 변환한다.</summary>
+    /// <summary>"e5" 형태의 문자열을 좌표로 변환한다. 보드 밖 좌표(j1, a0 등)는 false.</summary>
     public static bool TryParse(string text, out Position position)
     {
         position = default;
@@ -26,7 +26,7 @@ public readonly record struct Position(int Row, int Col)
 
         int col = char.ToLower(text[0]) - 'a';
         int row = text[1] - '1';
-        if (col < 0 || col > 25 || row < 0 || row > 8) return false;
+        if (col < 0 || col >= Board.Size || row < 0 || row >= Board.Size) return false;
 
         position = new Position(row, col);
         return true;

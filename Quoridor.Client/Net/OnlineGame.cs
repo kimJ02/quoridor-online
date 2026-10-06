@@ -205,7 +205,7 @@ public sealed class OnlineGame
         }
         if (_helpOpen)
         {
-            Renderer.RenderHelp();
+            HelpScreen.Render();
             return;
         }
         if (_game == null)
