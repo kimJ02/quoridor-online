@@ -11,18 +11,25 @@ namespace Quoridor.Server;
 public sealed class GameServer
 {
     private readonly int _port;
+    private readonly IPAddress _bindAddress;
     private readonly ConcurrentDictionary<int, ClientSession> _sessions = new();
     private readonly Matchmaker _matchmaker = new(playersPerRoom: 2);
     private int _nextSessionId;
 
-    public GameServer(int port)
+    /// <param name="port">대기할 포트</param>
+    /// <param name="bindAddress">
+    /// 접속을 받을 주소. 기본값 Any = 다른 PC 접속 허용.
+    /// 테스트처럼 이 PC 안에서만 쓸 때는 IPAddress.Loopback.
+    /// </param>
+    public GameServer(int port, IPAddress? bindAddress = null)
     {
         _port = port;
+        _bindAddress = bindAddress ?? IPAddress.Any;
     }
 
     public async Task RunAsync(CancellationToken ct)
     {
-        var listener = new TcpListener(IPAddress.Any, _port);
+        var listener = new TcpListener(_bindAddress, _port);
         listener.Start();
         Log.Good("SERVER", $"포트 {_port} 에서 접속 대기 중");
 

@@ -10,6 +10,7 @@ C# 콘솔 기반 **1:1 온라인 쿼리도**. 전용 서버(TCP) + 콘솔 클라
 ## 실행 환경
 
 - **.NET 10 SDK** — https://dotnet.microsoft.com/download/dotnet/10.0
+  (`global.json` 이 정식 버전 SDK 를 쓰도록 고정. 미리 보기 SDK 는 사용하지 않음)
 - IDE를 쓸 경우 **Visual Studio 2026** (VS 2022 는 .NET 10 프로젝트를 정식 지원하지 않음)
 - Windows 10 이상 콘솔 (cmd / Windows Terminal). 트루컬러(ANSI) 출력 사용.
 
@@ -63,10 +64,22 @@ Quoridor.sln
 │  ├─ Matchmaker.cs     대기열 → 2명이 모이면 방 생성
 │  ├─ GameRoom.cs       게임 1판. 서버가 상태 원본을 갖고 규칙 판정(Authoritative)
 │  └─ Log.cs            컬러 로그
-└─ Quoridor.Client      콘솔 클라이언트
-   ├─ Net/OnlineGame.cs 서버 수신·입력·하트비트를 이벤트 큐(Channel)로 모아 메인 루프에서 처리
-   └─ UI/               렌더러(보드/패널/화면), 명령어 파서, 색상 테마
+├─ Quoridor.Client      콘솔 클라이언트
+│  ├─ Net/OnlineGame.cs 서버 수신·입력·하트비트를 이벤트 큐(Channel)로 모아 메인 루프에서 처리
+│  └─ UI/
+│     ├─ Renderer.cs        화면 단위 출력 (시작·대기·게임·승패·연결 오류)
+│     ├─ BoardRenderer.cs   보드 그리기
+│     ├─ SidePanel.cs       오른쪽 정보 패널
+│     ├─ HelpScreen.cs      도움말 화면
+│     ├─ Logo.cs / Widgets.cs  로고, 공용 부품(키캡·구분선·오류 표시)
+│     ├─ Canvas.cs / Ansi.cs / Theme.cs  문자+색 버퍼, ANSI 색 출력, 색상표
+│     └─ CommandParser.cs   입력 명령어 해석
+└─ Quoridor.Tests       자동 테스트 (xUnit)
 ```
+
+**처음 코드를 읽는다면** 이 순서를 추천:
+`Shared/Core/Game.cs`(규칙) → `Shared/Net/Packets.cs`(주고받는 데이터) →
+`Server/GameRoom.cs`(서버가 요청을 처리하는 곳) → `Client/Net/OnlineGame.cs`(클라이언트 흐름)
 
 ## 서버 설계 요약
 
@@ -92,12 +105,27 @@ Quoridor.sln
 | S→C | `S_Error` | 요청 거절 사유 |
 | S→C | `S_GameOver` | 승자, 종료 사유 |
 
-## 테스트된 항목
+## 자동 테스트
 
-로컬(같은 PC)에서 서버 + 클라이언트 2개로 검증:
-매칭 / 선후공 배정 / 차례 아닐 때 거절 / 불법 이동·겹치는 벽 거절 / 정상 이동·벽 반영 /
-게임 중 연결 끊김 → 상대 승리 / 15초 무응답 시 연결 종료.
+**코드를 고친 뒤에는 꼭 테스트를 돌릴 것.** 규칙이나 통신을 망가뜨리면 어떤 항목이 깨졌는지 바로 알려준다.
 
+- Visual Studio: **테스트 → 모든 테스트 실행** (Ctrl+R, A)
+- cmd: `dotnet test`
+
+| 파일 | 확인하는 것 |
+|---|---|
+| `BoardTests` | 가로/세로벽이 막는 범위, 목표까지 길 찾기 |
+| `MoveRuleTests` | 기본 이동, 벽, 점프, 대각선(벽/보드 끝), 승리, 종료 후 행동 금지 |
+| `WallRuleTests` | 벽 개수, 겹침, 십자 교차, 보드 밖, 조작된 방향 값, 길 완전 차단 금지 |
+| `SnapshotTests` | 서버 → 클라이언트 상태 복원 |
+| `CommandParserTests` | 입력 명령어 해석 (`e4`, `e3h`, `wall e3 v`, 잘못된 입력) |
+| `PacketStreamTests` | 실제 TCP 위에서 패킷 경계·한글·비정상 길이·연결 끊김 |
+| `ServerTests` | 실제 서버를 띄워 매칭, 차례 검사, 상태 전달, 규칙 위반 거절, 연결 끊김 승리 |
+
+테스트 코드는 `P("e5")`, `W("e3h")` 처럼 게임 표기법으로 쓴다 (`TestHelper.cs`).
+규칙을 바꾸거나 4인 모드를 만들 때는 **테스트를 먼저 추가/수정**하고 코드를 고치면 안전하다.
+
+수동으로 확인한 것: 15초 무응답 시 서버가 연결 종료 (자동 테스트에 넣으면 15초가 걸려서 제외).
 **다른 PC 간 접속은 아직 실제로 테스트하지 않음.**
 
 ## TODO
