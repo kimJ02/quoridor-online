@@ -1,0 +1,6 @@
+# 팀원마다 줄바꿈 설정이 달라도 저장소에는 LF 로 통일
+* text=auto
+
+# Windows 전용 파일은 CRLF 유지
+*.bat text eol=crlf
+*.sln text eol=crlf

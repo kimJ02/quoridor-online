@@ -1,0 +1,15 @@
+[
+  {
+    "Name": "Server + Client",
+    "Projects": [
+      {
+        "Path": "Quoridor.Server\\Quoridor.Server.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "Quoridor.Client\\Quoridor.Client.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]
