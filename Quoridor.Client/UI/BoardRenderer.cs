@@ -16,7 +16,8 @@ public sealed record BoardView(
     int Col0 = 0,
     int Rows = Board.Size,
     int Cols = Board.Size,
-    bool GoalBorders = true);
+    bool GoalBorders = true,
+    Position? WallCenter = null);
 
 /// <summary>
 /// 보드를 Canvas 에 그린다.
@@ -88,6 +89,10 @@ public static class BoardRenderer
             else
                 cv.Fill(CellX(wall.Col) + CellW, CellY(wall.Row), GapW, 2 * CellH + GapH, color);
         }
+
+        // 5-1) 벽의 중심 표시 (도움말 그림용): 기준 칸의 오른쪽 아래 교차점
+        if (v.WallCenter is { } center && InView(center))
+            cv.Fill(CellX(center.Col) + CellW, CellY(center.Row) + CellH, GapW, GapH, Theme.Text);
 
         // 6) 말 : 위는 밝게, 아래는 어둡게 칠해 입체감
         foreach (var p in v.Players.Where(p => InView(p.Position)))

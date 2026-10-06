@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Quoridor.Net;
@@ -23,9 +22,7 @@ Console.ResetColor();
 
 // 다른 컴퓨터에서 접속할 때 입력할 주소 안내
 Console.WriteLine("  다른 PC 에서 아래 주소로 접속하세요:");
-var addresses = Dns.GetHostAddresses(Dns.GetHostName())
-    .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
-foreach (var address in addresses)
+foreach (var address in NetworkInfo.LocalIPv4Addresses())
     Console.WriteLine($"    {address}:{port}");
 Console.WriteLine($"    127.0.0.1:{port}  (이 PC 에서 테스트할 때)");
 Console.WriteLine();

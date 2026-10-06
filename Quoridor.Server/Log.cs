@@ -31,8 +31,14 @@ public static class Log
         Writer.Join(TimeSpan.FromSeconds(2));
     }
 
-    private static void Enqueue(string tag, string message, ConsoleColor color) =>
-        Queue.Writer.TryWrite(new Entry(DateTime.Now, tag, message, color));
+    /// <summary>false 면 로그를 버린다. (클라이언트에서 방을 만들 때 서버 로그가 게임 화면을 덮지 않도록)</summary>
+    public static bool Enabled { get; set; } = true;
+
+    private static void Enqueue(string tag, string message, ConsoleColor color)
+    {
+        if (Enabled)
+            Queue.Writer.TryWrite(new Entry(DateTime.Now, tag, message, color));
+    }
 
     private static Thread StartWriter()
     {

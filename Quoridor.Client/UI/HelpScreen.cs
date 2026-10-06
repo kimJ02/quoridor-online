@@ -39,7 +39,10 @@ public static class HelpScreen
         sb.AppendLine();
     }
 
-    /// <summary>가로벽/세로벽 예시를 실제 보드 렌더러로 그린 2x2 미니 보드로 보여준다.</summary>
+    /// <summary>
+    /// 가로벽/세로벽 예시를 실제 보드 렌더러로 그린 2x2 미니 보드로 보여준다.
+    /// 벽은 "기준 칸의 오른쪽 아래 모서리"를 중심으로 두 칸 길이로 놓인다.
+    /// </summary>
     private static void AppendWallExamples(StringBuilder sb)
     {
         sb.Append(Margin).AppendLine(Paint("벽 설치 방법", Theme.Accent, bold: true));
@@ -51,21 +54,21 @@ public static class HelpScreen
             board.AddWall(new Wall(anchor.Row, anchor.Col, orientation));
             return BoardRenderer.Draw(new BoardView(
                 board, Array.Empty<Player>(), new HashSet<Position> { anchor }, Theme.Accent, null,
-                Row0: anchor.Row, Col0: anchor.Col, Rows: 2, Cols: 2, GoalBorders: false));
+                Row0: anchor.Row, Col0: anchor.Col, Rows: 2, Cols: 2, GoalBorders: false, WallCenter: anchor));
         }
 
         var horizontal = Example(WallOrientation.Horizontal);
         var vertical = Example(WallOrientation.Vertical);
         var notes = new[]
         {
+            Paint("주황 칸", Theme.Accent, bold: true) + Paint(" = 기준 칸 (e3)", Theme.Text),
+            Paint("흰 점", Theme.Text, bold: true) + Paint("  = 벽의 중심 (기준 칸의 오른쪽 아래 모서리)", Theme.Text),
             "",
-            Paint("주황색 칸", Theme.Accent, bold: true) + Paint(" = 기준 칸 (e3)", Theme.Text),
+            Key("h") + Paint(" 중심을 지나는 가로벽: e3, f3 의 ", Theme.Text) + Paint("아래", Theme.Wall, bold: true) + Paint("를 막음", Theme.Text),
+            Key("v") + Paint(" 중심을 지나는 세로벽: e3, e4 의 ", Theme.Text) + Paint("오른쪽", Theme.Wall, bold: true) + Paint("을 막음", Theme.Text),
             "",
-            Key("h") + Paint("  기준 칸 + 오른쪽 칸의 ", Theme.Text) + Paint("아래", Theme.Wall, bold: true) + Paint("를 막음", Theme.Text),
-            "",
-            Key("v") + Paint("  기준 칸 + 아래 칸의 ", Theme.Text) + Paint("오른쪽", Theme.Wall, bold: true) + Paint("을 막음", Theme.Text),
-            "",
-            Paint("기준 칸 범위: a1 ~ h8", Theme.Dim),
+            Paint("e3h + e3v", Theme.Text, bold: true) + Paint("  중심이 같아 십자 모양 -> 함께 놓을 수 없음", Theme.Dim),
+            Paint("e3h + f3h", Theme.Text, bold: true) + Paint("  반 칸 겹침 -> 불가  (e3h + g3h 는 가능)", Theme.Dim),
         };
 
         sb.Append(Margin).Append("    ").Append(Key("e3h")).Append(new string(' ', horizontal.Width - 3))
@@ -76,6 +79,7 @@ public static class HelpScreen
             if (y < notes.Length) sb.Append(notes[y]);
             sb.AppendLine();
         }
+        sb.Append(Margin).Append("    ").AppendLine(Paint("기준 칸 범위: a1 ~ h8  (i열과 9행은 기준 칸이 될 수 없음)", Theme.Dim));
         sb.AppendLine();
     }
 

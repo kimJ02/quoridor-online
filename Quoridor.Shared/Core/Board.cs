@@ -50,17 +50,25 @@ public class Board
         if (_walls.Contains(w))
             return "이미 같은 자리에 벽이 있습니다.";
 
-        var other = w.Orientation == WallOrientation.Horizontal
-            ? WallOrientation.Vertical
-            : WallOrientation.Horizontal;
-        if (HasWall(w.Row, w.Col, other))
-            return "다른 벽과 십자로 교차합니다.";
+        // 같은 중심(기준 칸의 오른쪽 아래 모서리)을 쓰는 반대 방향 벽 → 십자 모양
+        var crossing = w with
+        {
+            Orientation = w.Orientation == WallOrientation.Horizontal
+                ? WallOrientation.Vertical
+                : WallOrientation.Horizontal,
+        };
+        if (_walls.Contains(crossing))
+            return $"다른 벽과 십자로 교차합니다. ({w} 와 {crossing} 는 중심이 같음)";
 
-        bool overlaps = w.Orientation == WallOrientation.Horizontal
-            ? HasWall(w.Row, w.Col - 1, w.Orientation) || HasWall(w.Row, w.Col + 1, w.Orientation)
-            : HasWall(w.Row - 1, w.Col, w.Orientation) || HasWall(w.Row + 1, w.Col, w.Orientation);
-        if (overlaps)
-            return "다른 벽과 겹칩니다.";
+        // 같은 방향으로 한 칸 옆(가로벽은 좌우, 세로벽은 위아래)의 벽 → 반 칸 겹침
+        var neighbors = w.Orientation == WallOrientation.Horizontal
+            ? new[] { w with { Col = w.Col - 1 }, w with { Col = w.Col + 1 } }
+            : new[] { w with { Row = w.Row - 1 }, w with { Row = w.Row + 1 } };
+        foreach (var n in neighbors)
+        {
+            if (_walls.Contains(n))
+                return $"다른 벽과 겹칩니다. ({n} 와 반 칸 겹침)";
+        }
 
         return null;
     }

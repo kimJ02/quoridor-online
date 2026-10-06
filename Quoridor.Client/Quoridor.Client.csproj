@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Quoridor.Shared\Quoridor.Shared.csproj" />
+    <!-- 방 만들기: 클라이언트 안에서 서버(GameServer)를 직접 켠다 -->
+    <ProjectReference Include="..\Quoridor.Server\Quoridor.Server.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

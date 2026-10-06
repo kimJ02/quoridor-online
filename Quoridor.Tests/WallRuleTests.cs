@@ -47,7 +47,8 @@ public class WallRuleTests
         game.TryPlaceWall(W("e3h"), out _);
 
         Assert.False(game.TryPlaceWall(W(overlapping), out var error));
-        Assert.Equal("다른 벽과 겹칩니다.", error);
+        Assert.StartsWith("다른 벽과 겹칩니다.", error);
+        Assert.Contains("e3h", error); // 어느 벽과 겹쳤는지 알려준다
     }
 
     [Theory]
@@ -59,7 +60,8 @@ public class WallRuleTests
         game.TryPlaceWall(W("e3v"), out _);
 
         Assert.False(game.TryPlaceWall(W(overlapping), out var error));
-        Assert.Equal("다른 벽과 겹칩니다.", error);
+        Assert.StartsWith("다른 벽과 겹칩니다.", error);
+        Assert.Contains("e3v", error);
     }
 
     [Fact]
@@ -78,7 +80,8 @@ public class WallRuleTests
         game.TryPlaceWall(W("e3h"), out _);
 
         Assert.False(game.TryPlaceWall(W("e3v"), out var error));
-        Assert.Equal("다른 벽과 십자로 교차합니다.", error);
+        Assert.StartsWith("다른 벽과 십자로 교차합니다.", error);
+        Assert.Contains("e3h", error);
     }
 
     [Theory]

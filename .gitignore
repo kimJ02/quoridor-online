@@ -8,5 +8,9 @@ obj/
 *.user
 *.suo
 
+# exe 배포 결과물 (publish.bat) - 용량이 커서 git 에 올리지 않음
+dist/
+publish-tmp/
+
 # 기타
 *.log

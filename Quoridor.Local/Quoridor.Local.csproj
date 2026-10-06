@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Quoridor-Local</AssemblyName>
+    <RootNamespace>Quoridor.Local</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Quoridor.Client\Quoridor.Client.csproj" />
+    <ProjectReference Include="..\Quoridor.Server\Quoridor.Server.csproj" />
+  </ItemGroup>
+
+</Project>

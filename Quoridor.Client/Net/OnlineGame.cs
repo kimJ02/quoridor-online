@@ -24,6 +24,7 @@ public sealed class OnlineGame
     private readonly Channel<Event> _events = Channel.CreateUnbounded<Event>();
     private readonly PacketStream _stream;
     private readonly string _server;
+    private readonly string? _shareAddress; // 방을 만든 경우 상대에게 알려 줄 이 PC 의 주소
     private readonly CancellationTokenSource _cts = new();
 
     private Game? _game;
@@ -33,17 +34,20 @@ public sealed class OnlineGame
     private bool _helpOpen;
     private int _waitingCount = 1;
     private int _tick;
+    private (int Width, int Height) _drawnSize; // 마지막으로 그렸을 때의 창 크기
     private GameOverNotice? _gameOver;
     private string? _disconnectReason;
 
-    private OnlineGame(PacketStream stream, string server)
+    private OnlineGame(PacketStream stream, string server, string? shareAddress)
     {
         _stream = stream;
         _server = server;
+        _shareAddress = shareAddress;
     }
 
     /// <summary>서버에 접속하고 로그인한 뒤 게임을 진행한다.</summary>
-    public static async Task RunAsync(string host, int port, string name)
+    /// <param name="shareAddress">방을 만든 경우, 상대에게 알려 줄 이 PC 의 주소 (대기 화면에 크게 표시)</param>
+    public static async Task RunAsync(string host, int port, string name, string? shareAddress = null)
     {
         using var tcp = new TcpClient { NoDelay = true };
         using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
@@ -63,7 +67,8 @@ public sealed class OnlineGame
         using var stream = new PacketStream(tcp.GetStream());
         await stream.SendAsync(new LoginRequest(name));
 
-        var game = new OnlineGame(stream, $"{host}:{port}");
+        string server = shareAddress != null ? $"{shareAddress}:{port} (내가 만든 방)" : $"{host}:{port}";
+        var game = new OnlineGame(stream, server, shareAddress);
         await game.MainLoopAsync();
     }
 
@@ -192,15 +197,39 @@ public sealed class OnlineGame
     private bool HandleTick()
     {
         _tick++;
-        if (_game == null && !_helpOpen && _disconnectReason == null)
-            Redraw(); // 대기 화면 애니메이션
+        bool waitingAnimation = _game == null && !_helpOpen && _disconnectReason == null;
+
+        // 창 크기가 바뀌면 콘솔이 줄을 제멋대로 다시 배치해 화면이 깨지므로 새로 그린다
+        if (waitingAnimation || ConsoleSize() != _drawnSize)
+            Redraw();
         return true;
+    }
+
+    /// <summary>현재 콘솔 창 크기. 출력이 파일/파이프로 리다이렉트된 경우 (0, 0).</summary>
+    private static (int Width, int Height) ConsoleSize()
+    {
+        if (Console.IsOutputRedirected) return (0, 0);
+        try
+        {
+            return (Console.WindowWidth, Console.WindowHeight);
+        }
+        catch (IOException)
+        {
+            return (0, 0);
+        }
     }
 
     private bool IsMyTurn => _game != null && _game.Winner == null && _game.CurrentPlayer.Id == _myId;
 
     private void Redraw()
     {
+        _drawnSize = ConsoleSize();
+        if (_drawnSize.Width > 0 && _drawnSize.Width < Renderer.MinWidth)
+        {
+            Renderer.RenderTooSmall(_drawnSize.Width);
+            return;
+        }
+
         if (_disconnectReason != null)
         {
             Renderer.RenderDisconnected(_server, _disconnectReason);
@@ -213,7 +242,7 @@ public sealed class OnlineGame
         }
         if (_game == null)
         {
-            Renderer.RenderWaiting(_server, _waitingCount, _tick, _error);
+            Renderer.RenderWaiting(_server, _waitingCount, _tick, _error, _shareAddress);
             return;
         }
 
