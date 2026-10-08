@@ -16,6 +16,14 @@ C# 콘솔 기반 **1:1 온라인 쿼리도**. 전용 서버(TCP) + 콘솔 클라
 
 ## 실행 방법
 
+### 가장 쉬운 방법: 최신 exe 내려받기 (.NET 설치 필요 없음)
+저장소 오른쪽 **Releases → 최신 빌드 (자동)** 에서 exe 를 내려받아 더블클릭하면 된다.
+- [Quoridor-Local.exe 내려받기](https://github.com/kimJ02/quoridor-online/releases/latest/download/Quoridor-Local.exe) — 이 PC 에서 혼자 테스트
+- [Quoridor-Online.exe 내려받기](https://github.com/kimJ02/quoridor-online/releases/latest/download/Quoridor-Online.exe) — 두 PC 로 1:1
+
+`main` 에 코드를 올리면 GitHub Actions(`.github/workflows/build-exe.yml`)가 **테스트 → exe 빌드 → Releases 교체**를 자동으로 한다.
+(테스트가 하나라도 실패하면 배포하지 않는다. 진행 상황은 저장소의 **Actions** 탭에서 볼 수 있다)
+
 ### exe 파일 (설치 없이 실행) — 시연·팀원 배포용
 `publish.bat` 을 실행하면 `dist` 폴더에 .NET 설치 없이 실행되는 파일 2개가 만들어진다. (1~2분)
 

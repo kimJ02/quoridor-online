@@ -1,0 +1,65 @@
+name: 자동 빌드 (exe)
+
+# main 에 코드가 올라오면: 테스트 → exe 2개 빌드 → Releases 의 "latest" 를 새 exe 로 교체
+# 문서(.md)만 바뀐 경우는 빌드하지 않는다. Actions 탭에서 수동으로 실행할 수도 있다.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write # Releases 에 파일을 올리기 위해 필요
+
+# 연달아 push 하면 이전 빌드는 취소하고 마지막 것만 배포
+concurrency:
+  group: release-latest
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # 리눅스에서도 Windows 용 exe 를 만들 수 있다 (빌드 시간 비용이 가장 적음)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 테스트 (실패하면 exe 를 배포하지 않음)
+        run: dotnet test Quoridor.sln -c Release
+
+      - name: exe 빌드
+        run: |
+          OPTS="-c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true"
+          dotnet publish Quoridor.Client $OPTS -o out/online
+          dotnet publish Quoridor.Local $OPTS -o out/local
+          mkdir -p dist
+          cp out/online/QuoridorClient.exe dist/Quoridor-Online.exe
+          cp out/local/Quoridor-Local.exe dist/Quoridor-Local.exe
+          ls -l dist
+
+      - name: Releases 의 latest 교체
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MSG="$(git log -1 --pretty=%s)"
+          SHORT="${GITHUB_SHA::7}"
+          BUILT="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          cat > notes.md <<EOF
+          **main 에 코드가 올라올 때마다 자동으로 새로 만들어지는 실행 파일입니다.** (.NET 설치 필요 없음)
+
+          | 파일 | 용도 |
+          |---|---|
+          | Quoridor-Local.exe | 이 PC 에서 혼자 테스트 - 서버 창 + 게임 창 2개가 자동으로 열림 |
+          | Quoridor-Online.exe | 두 PC 로 1:1 - 한 명은 1 (방 만들기), 다른 한 명은 2 (방 참가) 후 방 만든 사람 화면의 주소 입력 |
+
+          - 방을 만들 때 Windows 방화벽 창이 뜨면 **허용**
+          - "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**
+
+          빌드: ${BUILT} (한국 시간) / 커밋 ${SHORT} - ${MSG}
+          EOF
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest dist/*.exe --title "최신 빌드 (자동)" --notes-file notes.md --target "$GITHUB_SHA" --latest
