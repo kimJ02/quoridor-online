@@ -1,101 +1,50 @@
 using System.Text;
-using Quoridor.Core;
 using static Quoridor.Client.UI.Ansi;
 using static Quoridor.Client.UI.Widgets;
 
 namespace Quoridor.Client.UI;
 
-/// <summary>도움말 화면: 명령어 / 벽 설치 방법(미니 보드 그림) / 규칙</summary>
 public static class HelpScreen
 {
     public static void Render()
     {
         var sb = new StringBuilder(ClearScreen).AppendLine();
-        sb.Append(Margin).AppendLine(Paint(" HOW TO PLAY ", Theme.PawnText, Theme.Accent, bold: true));
-        sb.AppendLine();
-
-        AppendCommands(sb);
-        AppendWallExamples(sb);
-        AppendRules(sb);
-
-        sb.AppendLine();
-        sb.Append(Margin).Append(Paint("Enter 를 누르면 게임으로 돌아갑니다", Theme.Dim)).Append(" ");
+        sb.Append(Margin).AppendLine(Paint("QUORIDOR 2 vs 2 도움말", Theme.Accent, bold: true));
+        string[] lines =
+        {
+            "대기실: 팀 1 / 팀 2로 팀 선택. 팀 1 2는 1팀으로 2번 방 참가.",
+            "1팀(파랑) 2명 + 2팀(빨강) 2명이 배정되면 자동 시작. 말 1 → 2 → 3 → 4 순서.",
+            "말 번호: 1팀은 1(d9)·3(f9), 2팀은 2(d1)·4(f1).",
+            "자기 팀의 미완주 말 중 하나를 명시해 움직입니다: 이동 1 d8",
+            "효과가 필요한 목적지도 이동으로 입력: 이동 3 e7. 가능한 효과를 자동 적용.",
+            "벽 미리보기: 벽설치 또는 wall 입력. 원하는 위치는 WASD로 이동.",
+            "미리보기: WASD 이동, R 회전, Enter 설치, Esc 취소.",
+            "노랑은 설치 가능, 빨강은 설치 불가. 설치 성공 시에만 벽 소모.",
+            "벽 기준점은 해당 칸 오른쪽 아래 모서리. a1~h8 사용 가능.",
+            "가로 e3: e3·f3 아래 / 세로 e3: e3·e4 오른쪽. 항상 두 칸 길이.",
+            "아이템: 팀 인벤토리의 [1]·[2] 번호로 사용: 아이템 1 / 아이템 2",
+            "         대각선·두칸·벽무시는 효과 활성화, 벽 +2는 즉시 적용.",
+            "         벽 회수: 아이템 번호 입력 → WASD 선택, Enter 회수, Esc 취소.",
+            "         실제 벽만 선택하며 회수 대상은 초록 막대. 회수 성공 시 공용 벽 +1.",
+            "이동 / 벽 설치 / 아이템 활성화·사용 중 하나가 성공하면 차례 종료.",
+            "한 주기(4명 행동)에 팀당 벽 설치 1회, 아이템 사용 1회.",
+            "팀 공용 벽 10개로 시작, 보유 상한 없음. 인벤토리 최대 2종. 사용 후 번호 재정렬.",
+            "활성 효과는 한 개. 효과가 필요한 이동 성공 시 소모, 기본 이동은 유지.",
+            "활성 효과가 남아 있으면 다른 아이템 활성화·즉발 사용 불가.",
+            "대각선은 두 ㄱ자 경로 모두 벽에 막히지 않아야 함. 도착 칸은 비어야 함.",
+            "2칸 이동은 두 구간 모두 벽·말이 없어야 함. 중간·도착 박스를 획득.",
+            "벽 무시는 실제 인접 벽을 넘어 한 칸 이동할 때만 효과 소모.",
+            "기본 점프는 아군·적군 한 말을 넘음. 뒤가 막히면 대각선 우회 가능.",
+            "벽은 겹침·교차 금지. 미완주 말 모두에게 기본 경로를 남겨야 함.",
+            "1팀 목표 1행, 2팀 목표 9행. 완주 말은 제거, 두 말 모두 완주하면 승리.",
+            "4, 8, 12... 주기 종료마다 박스 두 개 갱신. 보드의 ? 로 표시.",
+            "도착 즉시 아이템 획득. 인벤토리 가득 차면 박스만 제거.",
+            "팀원 한 명 연결 종료 시 남은 팀원이 차례 대행. 둘 다 이탈하면 패배.",
+            "연결 종료 후 같은 주소·포트·닉네임으로 재실행하면 저장된 토큰으로 복귀.",
+            "도움말 / 종료. 시간 제한·채팅 없음.",
+        };
+        foreach (string line in lines) sb.Append(Margin).AppendLine(Paint(line, Theme.Text));
+        sb.AppendLine().Append(Margin).Append("Enter 를 누르면 돌아갑니다 > ");
         Console.Write(sb.ToString());
-    }
-
-    private static void AppendCommands(StringBuilder sb)
-    {
-        sb.Append(Margin).AppendLine(Paint("명령어", Theme.Accent, bold: true));
-
-        void Command(string key, string description) =>
-            sb.Append(Margin).Append("  ").Append(Key(key)).Append(new string(' ', 12 - key.Length))
-              .AppendLine(Paint(description, Theme.Text));
-
-        Command("e4", "e4 칸으로 이동 (보드의 반투명한 칸이 이동 가능한 곳)");
-        Command("e3h", "e3 을 기준으로 가로벽 설치  (= wall e3 h)");
-        Command("e3v", "e3 을 기준으로 세로벽 설치  (= wall e3 v)");
-        Command("help", "도움말");
-        Command("quit", "게임 종료");
-        sb.AppendLine();
-    }
-
-    /// <summary>
-    /// 가로벽/세로벽 예시를 실제 보드 렌더러로 그린 2x2 미니 보드로 보여준다.
-    /// 벽은 "기준 칸의 오른쪽 아래 모서리"를 중심으로 두 칸 길이로 놓인다.
-    /// </summary>
-    private static void AppendWallExamples(StringBuilder sb)
-    {
-        sb.Append(Margin).AppendLine(Paint("벽 설치 방법", Theme.Accent, bold: true));
-
-        var anchor = new Position(2, 4); // e3
-        Canvas Example(WallOrientation orientation)
-        {
-            var board = new Board();
-            board.AddWall(new Wall(anchor.Row, anchor.Col, orientation));
-            return BoardRenderer.Draw(new BoardView(
-                board, Array.Empty<Player>(), new HashSet<Position> { anchor }, Theme.Accent, null,
-                Row0: anchor.Row, Col0: anchor.Col, Rows: 2, Cols: 2, GoalBorders: false, WallCenter: anchor));
-        }
-
-        var horizontal = Example(WallOrientation.Horizontal);
-        var vertical = Example(WallOrientation.Vertical);
-        var notes = new[]
-        {
-            Paint("주황 칸", Theme.Accent, bold: true) + Paint(" = 기준 칸 (e3)", Theme.Text),
-            Paint("흰 점", Theme.Text, bold: true) + Paint("  = 벽의 중심 (기준 칸의 오른쪽 아래 모서리)", Theme.Text),
-            "",
-            Key("h") + Paint(" 중심을 지나는 가로벽: e3, f3 의 ", Theme.Text) + Paint("아래", Theme.Wall, bold: true) + Paint("를 막음", Theme.Text),
-            Key("v") + Paint(" 중심을 지나는 세로벽: e3, e4 의 ", Theme.Text) + Paint("오른쪽", Theme.Wall, bold: true) + Paint("을 막음", Theme.Text),
-            "",
-            Paint("e3h + e3v", Theme.Text, bold: true) + Paint("  중심이 같아 십자 모양 -> 함께 놓을 수 없음", Theme.Dim),
-            Paint("e3h + f3h", Theme.Text, bold: true) + Paint("  반 칸 겹침 -> 불가  (e3h + g3h 는 가능)", Theme.Dim),
-        };
-
-        sb.Append(Margin).Append("    ").Append(Key("e3h")).Append(new string(' ', horizontal.Width - 3))
-          .AppendLine(Key("e3v"));
-        for (int y = 0; y < horizontal.Height; y++)
-        {
-            sb.Append(Margin).Append(horizontal.Line(y)).Append("     ").Append(vertical.Line(y)).Append("      ");
-            if (y < notes.Length) sb.Append(notes[y]);
-            sb.AppendLine();
-        }
-        sb.Append(Margin).Append("    ").AppendLine(Paint("기준 칸 범위: a1 ~ h8  (i열과 9행은 기준 칸이 될 수 없음)", Theme.Dim));
-        sb.AppendLine();
-    }
-
-    private static void AppendRules(StringBuilder sb)
-    {
-        sb.Append(Margin).AppendLine(Paint("규칙", Theme.Accent, bold: true));
-        string[] rules =
-        {
-            "자기 차례에 [말 이동] 또는 [벽 설치] 중 하나를 합니다.",
-            "보드 테두리 중 자기 색으로 칠해진 변에 먼저 도착하면 승리!",
-            "말은 상하좌우로 1칸 이동하며, 벽을 넘을 수 없습니다.",
-            "상대 말과 마주보면 뛰어넘을 수 있고, 뒤가 막혀 있으면 대각선으로 이동합니다.",
-            "벽은 다른 벽과 겹치거나 십자로 교차할 수 없습니다.",
-            "누군가의 목표까지 가는 길을 완전히 막는 벽은 놓을 수 없습니다.",
-        };
-        foreach (var rule in rules)
-            sb.Append(Margin).Append("  ").Append(Block(1, Theme.Accent)).Append("  ").AppendLine(Paint(rule, Theme.Text));
     }
 }

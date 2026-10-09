@@ -40,7 +40,7 @@ public static class Theme
         Rgb.Hex("c38cff"), // 보라
     };
 
-    public static Rgb OfId(int playerId) => PlayerColors[(playerId - 1) % PlayerColors.Length];
+    public static Rgb OfId(int playerId) => PlayerColors[(playerId - 1) % 2];
 
     public static Rgb Of(Player p) => OfId(p.Id);
 }

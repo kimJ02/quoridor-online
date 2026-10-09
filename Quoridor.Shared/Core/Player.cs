@@ -12,6 +12,9 @@ public enum GoalSide
 public class Player
 {
     public int Id { get; }
+    public TeamId Team { get; set; }
+    public bool Finished { get; set; }
+    public bool Connected { get; set; } = true;
     public string Name { get; }
     public char Symbol { get; }
     public GoalSide Goal { get; }
@@ -22,6 +25,7 @@ public class Player
     public Player(int id, string name, char symbol, Position start, GoalSide goal, int walls)
     {
         Id = id;
+        Team = id % 2 == 1 ? TeamId.A : TeamId.B;
         Name = name;
         Symbol = symbol;
         Position = start;

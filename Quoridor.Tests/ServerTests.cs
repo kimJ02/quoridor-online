@@ -6,14 +6,10 @@ using Quoridor.Server;
 
 namespace Quoridor.Tests;
 
-/// <summary>
-/// 서버 통합 테스트: 테스트마다 실제 서버를 띄우고 TCP 클라이언트로 접속해서 확인한다.
-/// (방화벽 창이 뜨지 않도록 서버는 127.0.0.1 에서만 접속을 받는다)
-/// </summary>
+/// <summary>실제 TCP 통신으로 팀 선택과 서버 권한 검증을 확인한다.</summary>
 public sealed class ServerTests : IAsyncLifetime
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
-
     private readonly CancellationTokenSource _cts = new();
     private readonly List<TestClient> _clients = new();
     private int _port;
@@ -21,206 +17,243 @@ public sealed class ServerTests : IAsyncLifetime
 
     public Task InitializeAsync()
     {
-        _port = FindFreePort();
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        _port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
         _server = new GameServer(_port, IPAddress.Loopback).RunAsync(_cts.Token);
         return Task.CompletedTask;
     }
 
     public async Task DisposeAsync()
     {
-        foreach (var c in _clients) c.Dispose();
+        foreach (var client in _clients) client.Dispose();
         _cts.Cancel();
         if (_server != null) await _server;
     }
 
-    // ------------------------------------------------------------------
-
     [Fact]
-    public async Task 두_명이_접속하면_매칭되고_먼저_온_사람이_1번이다()
+    public async Task 직접_선택한_팀의_가입_순서로_슬롯이_정해진다()
     {
-        var alice = await ConnectAsync("Alice");
-        await alice.WaitForAsync<WaitingNotice>(); // 혼자일 때는 대기
-
-        var bob = await ConnectAsync("Bob");
-
-        Assert.Equal(1, (await alice.WaitForAsync<GameStartNotice>()).YourPlayerId);
-        Assert.Equal(2, (await bob.WaitForAsync<GameStartNotice>()).YourPlayerId);
-
-        var state = (await alice.WaitForAsync<StateUpdate>()).State;
-        Assert.Equal(new[] { "Alice", "Bob" }, state.Players.Select(p => p.Name));
-        Assert.Equal(0, state.CurrentIndex); // 1번(Alice) 차례
+        var a1 = await ConnectAsync("A1");
+        await a1.SendAsync(new SelectTeamRequest(TeamId.A));
+        int room = (await a1.WaitForAsync<LobbyNotice>()).RoomId;
+        var a2 = await ConnectAsync("A2");
+        await a2.SendAsync(new SelectTeamRequest(TeamId.A, room));
+        Assert.Equal(new[] { 1, 3 }, (await a2.WaitForAsync<LobbyNotice>()).Members.Select(m => m.PlayerId));
+        var b1 = await ConnectAsync("B1");
+        await b1.SendAsync(new SelectTeamRequest(TeamId.B, room));
+        await b1.WaitForAsync<LobbyNotice>();
+        var b2 = await ConnectAsync("B2");
+        await b2.SendAsync(new SelectTeamRequest(TeamId.B, room));
+        Assert.Equal(1, (await a1.WaitForAsync<GameStartNotice>()).YourPlayerId);
+        Assert.Equal(3, (await a2.WaitForAsync<GameStartNotice>()).YourPlayerId);
+        Assert.Equal(2, (await b1.WaitForAsync<GameStartNotice>()).YourPlayerId);
+        Assert.Equal(4, (await b2.WaitForAsync<GameStartNotice>()).YourPlayerId);
+        var state = (await a1.WaitForAsync<StateUpdate>()).State;
+        Assert.Equal(new[] { "A1", "B1", "A2", "B2" }, state.Players.Select(p => p.Name));
+        Assert.Equal(0, state.CurrentIndex);
     }
 
     [Fact]
-    public async Task 이동하면_두_사람_모두_같은_상태를_받는다()
+    public async Task 같은_방의_팀_정원을_초과할_수_없다()
     {
-        var (alice, bob) = await StartMatchAsync();
-
-        await alice.SendAsync(new MoveRequest(new Position(7, 4))); // e8
-
-        var forAlice = (await alice.WaitForAsync<StateUpdate>()).State;
-        var forBob = (await bob.WaitForAsync<StateUpdate>()).State;
-        Assert.Equal(new Position(7, 4), forAlice.Players[0].Position);
-        Assert.Equal(new Position(7, 4), forBob.Players[0].Position);
-        Assert.Equal(1, forBob.CurrentIndex); // 이제 Bob 차례
+        var first = await ConnectAsync("A1");
+        await first.SendAsync(new SelectTeamRequest(TeamId.A));
+        int room = (await first.WaitForAsync<LobbyNotice>()).RoomId;
+        var second = await ConnectAsync("A2");
+        await second.SendAsync(new SelectTeamRequest(TeamId.A, room));
+        await second.WaitForAsync<LobbyNotice>();
+        var third = await ConnectAsync("A3");
+        await third.SendAsync(new SelectTeamRequest(TeamId.A, room));
+        Assert.Contains("빈자리", (await third.WaitForAsync<ErrorNotice>()).Message);
     }
 
     [Fact]
-    public async Task 차례가_아닌_사람의_요청은_서버가_거절한다()
+    public async Task 아군의_다른_말을_이동하면_네_접속_모두_상태를_받는다()
     {
-        var (_, bob) = await StartMatchAsync();
-
-        await bob.SendAsync(new MoveRequest(new Position(1, 4)));
-
-        var error = await bob.WaitForAsync<ErrorNotice>();
-        Assert.Contains("차례", error.Message);
+        var clients = await StartMatchAsync();
+        await clients[0].SendAsync(new MoveRequest(new Position(7, 5), 3));
+        foreach (var client in clients)
+        {
+            var state = (await client.WaitForAsync<StateUpdate>()).State;
+            Assert.Equal(new Position(7, 5), state.Players[2].Position);
+            Assert.Equal(1, state.CurrentIndex);
+        }
     }
 
     [Fact]
-    public async Task 규칙에_어긋난_요청은_서버가_거절한다()
+    public async Task 차례와_상대_말_조작을_검증하며_잘못된_행동은_소모하지_않는다()
     {
-        var (alice, _) = await StartMatchAsync();
-
-        await alice.SendAsync(new MoveRequest(new Position(5, 4))); // 세 칸 이동
-        Assert.NotNull(await alice.WaitForAsync<ErrorNotice>());
-
-        await alice.SendAsync(new PlaceWallRequest(new Wall(2, 4, (WallOrientation)5))); // 조작된 방향 값
-        Assert.Equal("벽 방향이 올바르지 않습니다.", (await alice.WaitForAsync<ErrorNotice>()).Message);
+        var clients = await StartMatchAsync();
+        await clients[1].SendAsync(new MoveRequest(new Position(1, 3), 2));
+        Assert.Contains("차례", (await clients[1].WaitForAsync<ErrorNotice>()).Message);
+        await clients[0].SendAsync(new MoveRequest(new Position(1, 3), 2));
+        await clients[0].WaitForAsync<ErrorNotice>();
+        await clients[0].SendAsync(new MoveRequest(new Position(7, 3), 1));
+        Assert.Equal(1, (await clients[0].WaitForAsync<StateUpdate>()).State.CurrentIndex);
     }
 
     [Fact]
-    public async Task 게임_중_한_명이_나가면_남은_사람이_승리한다()
+    public async Task 팀원_한_명이_나가면_팀원이_대신_행동하고_토큰으로_원래_슬롯에_복귀한다()
     {
-        var (alice, bob) = await StartMatchAsync();
-
-        bob.Dispose(); // 연결 끊김
-
-        var over = await alice.WaitForAsync<GameOverNotice>();
-        Assert.Equal(1, over.WinnerId);
-        Assert.Contains("Bob", over.Reason);
+        var clients = await StartMatchAsync();
+        string token = clients[0].Token;
+        clients[0].Dispose();
+        var disconnected = (await clients[2].WaitForAsync<StateUpdate>()).State;
+        Assert.False(disconnected.Players[0].Connected);
+        await clients[2].SendAsync(new MoveRequest(new Position(7, 3), 1));
+        await clients[2].WaitForAsync<StateUpdate>();
+        var returned = await ConnectAsync("Changed nickname", token);
+        Assert.Equal(1, (await returned.WaitForAsync<GameStartNotice>()).YourPlayerId);
+        var state = (await returned.WaitForAsync<StateUpdate>()).State;
+        Assert.True(returned.Reconnected);
+        Assert.True(state.Players[0].Connected);
+        Assert.Equal("A1", state.Players[0].Name);
+        Assert.Equal(new Position(7, 3), state.Players[0].Position);
     }
 
     [Fact]
-    public async Task 게임_중일_때_세_번째_접속자는_다음_상대를_기다린다()
+    public async Task 양_팀원이_나가면_즉시_상대팀_승리다()
     {
-        await StartMatchAsync();
-
-        var carol = await ConnectAsync("Carol");
-
-        Assert.Equal(1, (await carol.WaitForAsync<WaitingNotice>()).WaitingCount);
+        var clients = await StartMatchAsync();
+        clients[1].Dispose();
+        await clients[0].WaitForAsync<StateUpdate>();
+        clients[3].Dispose();
+        Assert.Equal(1, (await clients[0].WaitForAsync<GameOverNotice>()).WinnerId);
     }
 
     [Fact]
-    public async Task 같은_닉네임이면_뒤_사람_이름에_번호가_붙는다()
+    public async Task 연결된_슬롯과_잘못된_토큰으로는_재접속할_수_없다()
     {
-        var first = await ConnectAsync("Same");
-        await first.WaitForAsync<WaitingNotice>();
-        await ConnectAsync("Same");
-
-        var state = (await first.WaitForAsync<StateUpdate>()).State;
-        Assert.Equal(new[] { "Same", "Same(2)" }, state.Players.Select(p => p.Name));
+        var clients = await StartMatchAsync();
+        var duplicate = await ConnectRawAsync("A1", clients[0].Token);
+        var pending = await duplicate.WaitForAsync<WelcomeResponse>();
+        Assert.True(pending.ReconnectPending);
+        Assert.False(pending.Reconnected);
+        Assert.Equal(clients[0].Token, pending.ReconnectToken);
+        Assert.Contains("종료", (await duplicate.WaitForAsync<ErrorNotice>()).Message);
+        clients[0].Dispose();
+        await clients[2].WaitForAsync<StateUpdate>();
+        var retry = await ConnectAsync("A1", pending.ReconnectToken);
+        Assert.True(retry.Reconnected);
+        Assert.Equal(1, (await retry.WaitForAsync<GameStartNotice>()).YourPlayerId);
+        var invalid = await ConnectRawAsync("A1", "invalid");
+        Assert.Contains("토큰", (await invalid.WaitForAsync<ErrorNotice>()).Message);
+        var welcome = await invalid.WaitForAsync<WelcomeResponse>();
+        Assert.False(welcome.Reconnected);
+        Assert.NotEqual(clients[0].Token, welcome.ReconnectToken);
     }
 
     [Fact]
-    public async Task 잘못된_패킷을_보낸_접속만_끊기고_서버는_계속_동작한다()
+    public async Task 같은_닉네임의_접속은_원래_슬롯에_자동_복귀하지_않는다()
     {
-        var alice = await ConnectAsync("Alice"); // 서버가 켜질 때까지 기다리는 역할도 한다
-        await alice.WaitForAsync<WaitingNotice>();
+        var clients = await StartMatchAsync();
+        clients[0].Dispose();
+        await clients[2].WaitForAsync<StateUpdate>();
+        var replacement = await ConnectAsync("A1");
+        await replacement.SendAsync(new MoveRequest(new Position(7, 3), 1));
+        Assert.Contains("시작", (await replacement.WaitForAsync<ErrorNotice>()).Message);
+    }
 
+    [Fact]
+    public async Task 잘못된_패킷은_해당_접속만_종료한다()
+    {
+        await ConnectAsync("Alive");
         using var bad = new TcpClient();
         await bad.ConnectAsync(IPAddress.Loopback, _port);
-        byte[] frame = { 0, 0, 0, 2, (byte)'{', (byte)'}' }; // 길이 2 + "{}" ("type" 없음)
+        byte[] frame = { 0, 0, 0, 2, (byte)'{', (byte)'}' };
         await bad.GetStream().WriteAsync(frame);
-
         try
         {
-            var buffer = new byte[1];
-            Assert.Equal(0, await bad.GetStream().ReadAsync(buffer).AsTask().WaitAsync(Timeout)); // 서버가 끊음
+            Assert.Equal(0, await bad.GetStream().ReadAsync(new byte[1]).AsTask().WaitAsync(Timeout));
         }
-        catch (IOException)
+        catch (IOException) { }
+        Assert.False(string.IsNullOrEmpty((await ConnectAsync("Still alive")).Token));
+    }
+
+    [Fact]
+    public async Task 종료된_게임의_토큰은_새_대기접속으로_처리된다()
+    {
+        var clients = await StartMatchAsync();
+        string token = clients[1].Token;
+        clients[1].Dispose();
+        await clients[0].WaitForAsync<StateUpdate>();
+        clients[3].Dispose();
+        await clients[0].WaitForAsync<GameOverNotice>();
+        var returned = await ConnectRawAsync("B1", token);
+        await returned.WaitForAsync<ErrorNotice>();
+        var welcome = await returned.WaitForAsync<WelcomeResponse>();
+        Assert.False(welcome.Reconnected);
+        Assert.NotEqual(token, welcome.ReconnectToken);
+        await returned.SendAsync(new SelectTeamRequest(TeamId.B));
+        Assert.Single((await returned.WaitForAsync<LobbyNotice>()).Members);
+    }
+
+    [Fact]
+    public async Task 로비에서_나간_슬롯은_새_참가자가_사용할_수_있다()
+    {
+        var first = await ConnectAsync("A1");
+        await first.SendAsync(new SelectTeamRequest(TeamId.A));
+        int room = (await first.WaitForAsync<LobbyNotice>()).RoomId;
+        var second = await ConnectAsync("B1");
+        await second.SendAsync(new SelectTeamRequest(TeamId.B, room));
+        await second.WaitForAsync<LobbyNotice>();
+        first.Dispose();
+        Assert.Single((await second.WaitForAsync<LobbyNotice>()).Members);
+        var replacement = await ConnectAsync("New A1");
+        await replacement.SendAsync(new SelectTeamRequest(TeamId.A, room));
+        Assert.Contains((await replacement.WaitForAsync<LobbyNotice>()).Members,
+            m => m.PlayerId == 1 && m.Name == "New A1");
+    }
+    private async Task<TestClient[]> StartMatchAsync()
+    {
+        var clients = new TestClient[4];
+        int? room = null;
+        for (int i = 0; i < clients.Length; i++)
         {
-            // 강제 종료(RST)로 끊긴 경우도 정상
+            clients[i] = await ConnectAsync(new[] { "A1", "B1", "A2", "B2" }[i]);
+            await clients[i].SendAsync(new SelectTeamRequest(i % 2 == 0 ? TeamId.A : TeamId.B, room));
+            room = (await clients[i].WaitForAsync<LobbyNotice>()).RoomId;
         }
-
-        var bob = await ConnectAsync("Bob"); // 다른 사람은 정상적으로 매칭된다
-        Assert.Equal(2, (await bob.WaitForAsync<GameStartNotice>()).YourPlayerId);
+        foreach (var client in clients) await client.WaitForAsync<StateUpdate>();
+        return clients;
     }
 
-    // ------------------------------------------------------------------
-
-    /// <summary>두 명을 접속시켜 게임 시작 상태까지 진행한다.</summary>
-    private async Task<(TestClient alice, TestClient bob)> StartMatchAsync()
+    private async Task<TestClient> ConnectAsync(string name, string? token = null)
     {
-        var alice = await ConnectAsync("Alice");
-        await alice.WaitForAsync<WaitingNotice>();
-        var bob = await ConnectAsync("Bob");
-        await alice.WaitForAsync<StateUpdate>();
-        await bob.WaitForAsync<StateUpdate>();
-        return (alice, bob);
-    }
-
-    private async Task<TestClient> ConnectAsync(string name)
-    {
-        var client = await TestClient.ConnectAsync(_port, name);
-        _clients.Add(client);
+        var client = await ConnectRawAsync(name, token);
+        var welcome = await client.WaitForAsync<WelcomeResponse>();
+        client.Token = welcome.ReconnectToken!;
+        client.Reconnected = welcome.Reconnected;
         return client;
     }
 
-    private static int FindFreePort()
+    private async Task<TestClient> ConnectRawAsync(string name, string? token)
     {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        int port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        return port;
+        var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, _port);
+        var client = new TestClient(tcp);
+        _clients.Add(client);
+        await client.SendAsync(new LoginRequest(name, token));
+        return client;
     }
 
-    /// <summary>테스트용 클라이언트: 접속 → 로그인 → 원하는 종류의 패킷이 올 때까지 기다리기</summary>
-    private sealed class TestClient : IDisposable
+    private sealed class TestClient(TcpClient tcp) : IDisposable
     {
-        private readonly TcpClient _tcp;
-        private readonly PacketStream _stream;
-
-        private TestClient(TcpClient tcp)
-        {
-            _tcp = tcp;
-            _stream = new PacketStream(tcp.GetStream());
-        }
-
-        public static async Task<TestClient> ConnectAsync(int port, string name)
-        {
-            // 서버가 막 시작했을 수 있으므로 잠깐 재시도
-            for (int attempt = 0; ; attempt++)
-            {
-                var tcp = new TcpClient();
-                try
-                {
-                    await tcp.ConnectAsync(IPAddress.Loopback, port);
-                    var client = new TestClient(tcp);
-                    await client.SendAsync(new LoginRequest(name));
-                    return client;
-                }
-                catch (SocketException) when (attempt < 50)
-                {
-                    tcp.Dispose();
-                    await Task.Delay(50);
-                }
-            }
-        }
-
+        private readonly PacketStream _stream = new(tcp.GetStream());
+        public string Token { get; set; } = "";
+        public bool Reconnected { get; set; }
         public Task SendAsync(Packet packet) => _stream.SendAsync(packet);
-
-        /// <summary>T 종류 패킷이 올 때까지 받는다. (중간의 다른 패킷은 건너뜀)</summary>
         public async Task<T> WaitForAsync<T>() where T : Packet
         {
             while (true)
             {
                 var packet = await _stream.ReceiveAsync().WaitAsync(Timeout)
-                             ?? throw new InvalidOperationException($"{typeof(T).Name} 를 받기 전에 연결이 끊어졌습니다.");
-                if (packet is T match) return match;
+                    ?? throw new InvalidOperationException($"{typeof(T).Name} 전에 연결이 종료되었습니다.");
+                if (packet is T result) return result;
             }
         }
-
-        public void Dispose() => _tcp.Dispose();
+        public void Dispose() => tcp.Dispose();
     }
 }

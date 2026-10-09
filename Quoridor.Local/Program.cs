@@ -7,7 +7,7 @@ using Quoridor.Server;
 
 // 혼자 테스트용 실행 파일 (Quoridor-Local.exe)
 //   이 창          = 서버. 127.0.0.1 에서만 접속을 받으므로 방화벽 창이 뜨지 않는다.
-//   게임 창 2개    = 이 프로그램을 "--client" 인자로 한 번씩 더 실행한 것
+//   게임 창 4개    = 이 프로그램을 "--client" 인자로 한 번씩 더 실행한 것
 if (args.Length > 0 && args[0] == "--client")
 {
     await ClientApp.RunAsync(args[1..]);
@@ -22,7 +22,7 @@ Console.ForegroundColor = ConsoleColor.Yellow;
 Console.WriteLine();
 Console.WriteLine("  QUORIDOR - 혼자 테스트 (로컬)");
 Console.ResetColor();
-Console.WriteLine("  이 창은 서버입니다. 게임 창 2개(Player1, Player2)가 자동으로 열립니다.");
+Console.WriteLine("  이 창은 서버입니다. 게임 창 4개(A1, B1, A2, B2)가 자동으로 열립니다.");
 Console.WriteLine("  이 창을 닫으면 게임도 끝납니다.  (종료: Ctrl + C)");
 Console.WriteLine();
 
@@ -33,7 +33,7 @@ Console.CancelKeyPress += (_, e) =>
     cts.Cancel();
 };
 
-var server = new GameServer(port, IPAddress.Loopback).RunAsync(cts.Token);
+var server = new GameServer(port, IPAddress.Loopback, enableDebugActions: true).RunAsync(cts.Token);
 await Task.WhenAny(server, Task.Delay(300));
 if (server.IsFaulted)
 {
@@ -44,9 +44,9 @@ if (server.IsFaulted)
     return;
 }
 
-foreach (var name in new[] { "Player1", "Player2" })
+foreach (var name in new[] { "A1", "B1", "A2", "B2" })
 {
-    Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--client 127.0.0.1 {port} {name}")
+    Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--client 127.0.0.1 {port} {name} {name[0]}")
     {
         UseShellExecute = true, // 게임마다 새 콘솔 창으로 연다
     });

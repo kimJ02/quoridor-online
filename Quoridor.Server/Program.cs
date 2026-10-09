@@ -6,7 +6,9 @@ using Quoridor.Server;
 Console.OutputEncoding = Encoding.UTF8;
 Console.Title = "QUORIDOR SERVER";
 
-int port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : Protocol.DefaultPort;
+var portArgument = args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal));
+int port = int.TryParse(portArgument, out var p) ? p : Protocol.DefaultPort;
+bool enableDebugActions = args.Contains("--debug", StringComparer.OrdinalIgnoreCase);
 
 Console.ForegroundColor = ConsoleColor.Yellow;
 Console.WriteLine("""
@@ -38,7 +40,7 @@ Console.CancelKeyPress += (_, e) =>
 
 try
 {
-    await new GameServer(port).RunAsync(cts.Token);
+    await new GameServer(port, enableDebugActions: enableDebugActions).RunAsync(cts.Token);
 }
 catch (SocketException ex)
 {

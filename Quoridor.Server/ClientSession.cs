@@ -25,6 +25,7 @@ public sealed class ClientSession
 
     /// <summary>방 안에서의 플레이어 번호 (1, 2 ...)</summary>
     public int PlayerId { get; set; }
+    public string ReconnectToken { get; set; } = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
     public DateTime LastReceived => new(Interlocked.Read(ref _lastReceivedTicks), DateTimeKind.Utc);
 
@@ -91,19 +92,30 @@ public sealed class ClientSession
                 Name = SanitizeName(login.Name, Id);
                 IsLoggedIn = true;
                 Log.Info("LOGIN", $"{Label} ({RemoteAddress})");
-                await SendAsync(new WelcomeResponse(Id));
-                _server.OnLoggedIn(this);
+                await _server.OnLoggedInAsync(this, login.ReconnectToken);
                 break;
 
             case MoveRequest move when Room != null:
-                await Room.HandleMoveAsync(this, move.Target);
+                await Room.HandleMoveAsync(this, move.Target, move.PawnId, move.Special);
                 break;
 
             case PlaceWallRequest place when Room != null:
                 await Room.HandlePlaceWallAsync(this, place.Wall);
                 break;
 
-            case MoveRequest or PlaceWallRequest:
+            case SelectTeamRequest select when IsLoggedIn:
+                await _server.SelectTeamAsync(this, select.Team, select.RoomId);
+                break;
+            case UseItemRequest item when Room != null:
+                await Room.HandleUseItemAsync(this, item.Item, item.TargetWall);
+                break;
+            case DebugSkipRequest when Room != null:
+                await Room.HandleDebugSkipAsync(this);
+                break;
+            case DebugSpawnItemRequest spawn when Room != null:
+                await Room.HandleDebugSpawnItemAsync(this, spawn.Item);
+                break;
+            case MoveRequest or PlaceWallRequest or UseItemRequest or DebugSkipRequest or DebugSpawnItemRequest:
                 await SendAsync(new ErrorNotice("아직 게임이 시작되지 않았습니다."));
                 break;
 

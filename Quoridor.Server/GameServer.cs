@@ -13,7 +13,7 @@ public sealed class GameServer
     private readonly int _port;
     private readonly IPAddress _bindAddress;
     private readonly ConcurrentDictionary<int, ClientSession> _sessions = new();
-    private readonly Matchmaker _matchmaker = new(playersPerRoom: 2);
+    private readonly Matchmaker _matchmaker;
     private int _nextSessionId;
 
     /// <param name="port">대기할 포트</param>
@@ -21,9 +21,10 @@ public sealed class GameServer
     /// 접속을 받을 주소. 기본값 Any = 다른 PC 접속 허용.
     /// 테스트처럼 이 PC 안에서만 쓸 때는 IPAddress.Loopback.
     /// </param>
-    public GameServer(int port, IPAddress? bindAddress = null)
+    public GameServer(int port, IPAddress? bindAddress = null, bool enableDebugActions = false)
     {
         _port = port;
+        _matchmaker = new Matchmaker(enableDebugActions);
         _bindAddress = bindAddress ?? IPAddress.Any;
     }
 
@@ -61,16 +62,15 @@ public sealed class GameServer
         }
     }
 
-    internal void OnLoggedIn(ClientSession session) => _ = _matchmaker.EnqueueAsync(session);
+    internal Task OnLoggedInAsync(ClientSession session, string? token) => _matchmaker.LoginAsync(session, token);
+    internal Task SelectTeamAsync(ClientSession session, Quoridor.Core.TeamId team, int? roomId) => _matchmaker.SelectTeamAsync(session, team, roomId);
 
     internal void OnDisconnected(ClientSession session, string reason)
     {
         if (!_sessions.TryRemove(session.Id, out _)) return;
 
         Log.Info("DISCONN", $"{session.Label} - {reason} (접속자 {_sessions.Count}명)");
-        _matchmaker.Remove(session);
-        if (session.Room != null)
-            _ = session.Room.HandleDisconnectAsync(session);
+        _ = _matchmaker.RemoveAsync(session);
     }
 
     /// <summary>일정 시간 패킷이 없는 세션(비정상 종료, 네트워크 단절)을 끊는다.</summary>

@@ -18,24 +18,26 @@ public static class Renderer
     private const string PanelGap = "    ";
 
     /// <summary>게임 화면(보드 + 오른쪽 패널)이 줄바꿈 없이 들어가는 최소 창 너비</summary>
-    public const int MinWidth = 114;
-    private const string Badge = "ONLINE 1 vs 1";
+    public const int MinWidth = 132;
+    private const string Badge = "ONLINE 2 vs 2";
 
     // ------------------------------------------------------------------
     //  게임 화면
     // ------------------------------------------------------------------
 
     /// <summary>보드 + 오른쪽 패널 + 오류 메시지</summary>
-    public static void RenderGame(Game game, SessionInfo session, ICollection<Position> hints, string? error)
+    public static void RenderGame(Game game, SessionInfo session, ICollection<Position> hints, string? error,
+        Wall? previewWall = null, bool previewValid = true, Rgb? previewColor = null)
     {
         var hintColor = game.Winner == null ? Theme.Of(game.CurrentPlayer) : Theme.Dim;
-        var board = BoardRenderer.Draw(new BoardView(game.Board, game.Players, hints, hintColor, game.LastWall));
+        var board = BoardRenderer.Draw(new BoardView(game.Board, game.Players, hints, hintColor, game.LastWall, RandomBoxes: game.RandomBoxes.ToArray(),
+            PreviewWall: previewWall, PreviewValid: previewValid, PreviewColor: previewColor));
         var panel = SidePanel.Build(game, session, board.Height);
 
         var sb = new StringBuilder(ClearScreen).AppendLine();
-        for (int y = 0; y < board.Height; y++)
+        for (int y = 0; y < Math.Max(board.Height, panel.Count); y++)
         {
-            sb.Append(Margin).Append(board.Line(y));
+            sb.Append(Margin).Append(y < board.Height ? board.Line(y) : new string(' ', board.Width));
             if (y < panel.Count) sb.Append(PanelGap).Append(panel[y]);
             sb.AppendLine();
         }
@@ -64,13 +66,13 @@ public static class Renderer
     public static void WritePrompt(Game game, SessionInfo session)
     {
         var p = game.CurrentPlayer;
-        if (p.Id == session.MyPlayerId)
+        if (game.CanAct(session.MyPlayerId))
             Console.Write(Margin + Block(2, Theme.Of(p)) + " " + Paint(p.Name, Theme.Of(p), bold: true)
                         + Paint("  명령 > ", Theme.Dim));
         else
             Console.Write(Margin + Block(2, Theme.Of(p)) + " "
                         + Paint($"{p.Name} 님이 생각 중입니다...", Theme.Dim)
-                        + Paint("   (help: 도움말)  ", Theme.Faint));
+                        + Paint("   (도움말 입력)  ", Theme.Faint));
     }
 
     /// <summary>마지막 보드 위에 승리/패배 배너</summary>
@@ -79,7 +81,7 @@ public static class Renderer
         RenderGame(game, session, Array.Empty<Position>(), null);
 
         var winner = game.Players.First(p => p.Id == winnerId);
-        bool iWon = winner.Id == session.MyPlayerId;
+        bool iWon = game.Players.First(p => p.Id == session.MyPlayerId).Team == winner.Team;
         var pc = Theme.Of(winner);
         const int width = 66;
 
@@ -89,7 +91,7 @@ public static class Renderer
         string title = iWon ? "V I C T O R Y" : "D E F E A T";
         var sb = new StringBuilder();
         sb.Append(Margin).Append("    ").AppendLine(Block(width, pc));
-        sb.Append(Margin).Append("    ").AppendLine(Paint(Center($"{title}   -   승자 {winner.Name}"), Theme.PawnText, pc, bold: true));
+        sb.Append(Margin).Append("    ").AppendLine(Paint(Center($"{title}   -   승리 {(winner.Team == TeamId.A ? 1 : 2)}팀"), Theme.PawnText, pc, bold: true));
         sb.Append(Margin).Append("    ").AppendLine(Paint(Center(reason), Theme.PawnText, pc));
         sb.Append(Margin).Append("    ").AppendLine(Block(width, pc));
         sb.AppendLine();
@@ -181,14 +183,15 @@ public static class Renderer
         }
         sb.AppendLine();
         string dots = new string('.', tick % 4).PadRight(3);
-        sb.Append(indent).AppendLine(Paint($"상대를 기다리는 중{dots}", Theme.Text, bold: true));
+        sb.Append(indent).AppendLine(Paint($"팀 배정을 기다리는 중{dots}", Theme.Text, bold: true));
         sb.AppendLine();
         sb.Append(indent).AppendLine(LoadingBar(tick));
         sb.AppendLine();
         sb.Append(indent)
-          .AppendLine(Paint($"대기 인원 {waitingCount}명  -  다른 PC 에서 같은 서버 주소로 접속하면 게임이 시작됩니다.", Theme.Dim));
+          .AppendLine(Paint($"대기 인원 {waitingCount}/4명  -  1팀(파랑) 2명, 2팀(빨강) 2명이 배정되면 자동 시작합니다.", Theme.Dim));
         sb.AppendLine();
-        sb.Append(indent).Append(Key("quit")).AppendLine(Paint(" 종료", Theme.Dim));
+        sb.Append(indent).AppendLine(Paint("팀 1 / 팀 2로 팀 선택, 팀 1 <방 번호>로 방 참가", Theme.Text));
+        sb.Append(indent).Append(Key("종료")).AppendLine(Paint(" 종료", Theme.Dim));
         if (!string.IsNullOrEmpty(error))
         {
             sb.AppendLine();
@@ -221,7 +224,7 @@ public static class Renderer
         sb.Append(indent).AppendLine(Paint(message, Theme.Text));
         sb.AppendLine();
         sb.Append(indent).AppendLine(Paint("- 서버 프로그램이 종료되었거나 네트워크가 끊겼을 수 있습니다.", Theme.Dim));
-        sb.Append(indent).AppendLine(Paint("- 서버가 켜져 있는지 확인한 뒤 클라이언트를 다시 실행하세요.", Theme.Dim));
+        sb.Append(indent).AppendLine(Paint("- 같은 서버 주소와 닉네임으로 다시 실행하면 저장된 복귀 토큰을 사용합니다.", Theme.Dim));
         sb.AppendLine();
         sb.Append(Margin).Append(Paint("Enter 를 누르면 종료합니다", Theme.Dim)).Append(" ");
         Console.Write(sb.ToString());

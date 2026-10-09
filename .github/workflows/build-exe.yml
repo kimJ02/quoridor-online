@@ -53,8 +53,8 @@ jobs:
 
           | 파일 | 용도 |
           |---|---|
-          | Quoridor-Local.exe | 이 PC 에서 혼자 테스트 - 서버 창 + 게임 창 2개가 자동으로 열림 |
-          | Quoridor-Online.exe | 두 PC 로 1:1 - 한 명은 1 (방 만들기), 다른 한 명은 2 (방 참가) 후 방 만든 사람 화면의 주소 입력 |
+          | Quoridor-Local.exe | 이 PC 에서 혼자 테스트 - 서버 창 + 게임 창 4개가 자동으로 열림 |
+          | Quoridor-Online.exe | 4인 2vs2 - 한 명은 방 만들기, 나머지는 방 참가 후 주소와 방 번호로 접속하고 A/B팀 선택 |
 
           - 방을 만들 때 Windows 방화벽 창이 뜨면 **허용**
           - "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**

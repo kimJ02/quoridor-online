@@ -1,6 +1,7 @@
 using System.Text;
 using Quoridor.Client.Net;
 using Quoridor.Client.UI;
+using Quoridor.Core;
 using Quoridor.Net;
 using Quoridor.Server;
 
@@ -22,7 +23,9 @@ public static class ClientApp
         {
             int port = args.Length > 1 && int.TryParse(args[1], out var p) ? p : Protocol.DefaultPort;
             string name = args.Length > 2 ? args[2] : Ask("닉네임", Environment.UserName);
-            await OnlineGame.RunAsync(args[0], port, name);
+            TeamId? team = args.Length > 3 && Enum.TryParse<TeamId>(args[3], true, out var selected) && Enum.IsDefined(selected) ? selected : null;
+            int? roomId = args.Length > 4 && int.TryParse(args[4], out var room) && room > 0 ? room : null;
+            await OnlineGame.RunAsync(args[0], port, name, initialTeam: team, initialRoom: roomId);
         }
         else
         {
@@ -65,10 +68,17 @@ public static class ClientApp
         string share = addresses.Count > 0 ? string.Join(", ", addresses) : "127.0.0.1";
         await OnlineGame.RunAsync("127.0.0.1", Protocol.DefaultPort, name, shareAddress: share);
 
-        // 내가 나간 것을 서버가 상대에게 알릴 시간을 준 뒤 서버를 끈다
-        await Task.Delay(500);
+        // 호스트 플레이어의 이탈이 다른 참가자의 게임까지 종료시키지 않도록 서버를 유지한다.
+        Console.WriteLine("호스트 서버를 유지합니다. 같은 주소와 닉네임으로 [방 참가]를 실행하면 복귀할 수 있습니다.");
+        Console.WriteLine("서버를 종료하려면 Enter 또는 Ctrl + C를 누르세요.");
+        Console.CancelKeyPress += StopServer;
+        var inputTask = Task.Run(() => Console.ReadLine());
+        await Task.WhenAny(serverTask, inputTask);
         cts.Cancel();
         await serverTask;
+        Console.CancelKeyPress -= StopServer;
+
+        void StopServer(object? sender, ConsoleCancelEventArgs e) { e.Cancel = true; cts.Cancel(); }
     }
 
     /// <summary>"10.0.0.5" 또는 "10.0.0.5:8000" → (주소, 포트). 포트가 없으면 기본 포트.</summary>
@@ -103,6 +113,7 @@ public static class ClientApp
 
     private static void PrepareConsole()
     {
+        Console.InputEncoding = Encoding.UTF8;
         Console.OutputEncoding = Encoding.UTF8;
         Ansi.EnableVirtualTerminal();
 
@@ -112,8 +123,8 @@ public static class ClientApp
             Console.Title = "QUORIDOR";
 
             // 보드 + 사이드 패널이 한 화면에 들어오도록 창 크기 확보
-            int width = Math.Min(122, Console.LargestWindowWidth);
-            int height = Math.Min(38, Console.LargestWindowHeight);
+            int width = Math.Min(142, Console.LargestWindowWidth);
+            int height = Math.Min(46, Console.LargestWindowHeight);
             if (Console.WindowWidth < width || Console.WindowHeight < height)
             {
                 Console.SetBufferSize(Math.Max(Console.BufferWidth, width), Math.Max(Console.BufferHeight, height));

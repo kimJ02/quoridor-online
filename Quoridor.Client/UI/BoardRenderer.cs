@@ -17,7 +17,8 @@ public sealed record BoardView(
     int Rows = Board.Size,
     int Cols = Board.Size,
     bool GoalBorders = true,
-    Position? WallCenter = null);
+    Position? WallCenter = null, IReadOnlyCollection<Position>? RandomBoxes = null,
+    Wall? PreviewWall = null, bool PreviewValid = true, Rgb? PreviewColor = null);
 
 /// <summary>
 /// 보드를 Canvas 에 그린다.
@@ -71,11 +72,17 @@ public static class BoardRenderer
         for (int c = v.Col0; c < v.Col0 + v.Cols; c++)
             cv.Fill(CellX(c), CellY(r), CellW, CellH, CellColor(new Position(r, c)));
 
+
         // 4) 이동 가능한 칸 : 반투명한 "유령 말"
         foreach (var hint in v.Hints.Where(InView))
             cv.Fill(CellX(hint.Col) + 1, CellY(hint.Row), CellW - 2, CellH,
                     CellColor(hint).Blend(v.HintColor, 0.4));
 
+        // 이동 강조가 글자를 지우므로 박스 표시는 강조 배경 위에 그린다.
+        foreach (var box in (v.RandomBoxes ?? Array.Empty<Position>()).Where(InView))
+        {
+            cv.Text(CellX(box.Col) + 2, CellY(box.Row), "?", Theme.Accent, bold: true);
+        }
         // 5) 벽 : 홈에 끼워진 막대
         foreach (var wall in v.Board.Walls)
         {
@@ -90,12 +97,28 @@ public static class BoardRenderer
                 cv.Fill(CellX(wall.Col) + CellW, CellY(wall.Row), GapW, 2 * CellH + GapH, color);
         }
 
+        if (v.PreviewWall is { } previewWall)
+        {
+            var color = v.PreviewValid ? (v.PreviewColor ?? Theme.WallLast) : Theme.Error;
+            bool horizontal = previewWall.Orientation == WallOrientation.Horizontal;
+            int x = CellX(previewWall.Col) + (horizontal ? 0 : CellW);
+            int y = CellY(previewWall.Row) + (horizontal ? CellH : 0);
+            int right = x + (horizontal ? 2 * CellW + GapW : GapW);
+            int bottom = y + (horizontal ? GapH : 2 * CellH + GapH);
+            // 부분 보드의 라벨과 테두리를 덮지 않도록 보드 내부에서만 그린다.
+            x = Math.Max(x, ox + BorderW);
+            y = Math.Max(y, oy + BorderH);
+            right = Math.Min(right, ox + w - BorderW);
+            bottom = Math.Min(bottom, oy + h - BorderH);
+            if (right > x && bottom > y)
+                cv.Fill(x, y, right - x, bottom - y, color);
+        }
         // 5-1) 벽의 중심 표시 (도움말 그림용): 기준 칸의 오른쪽 아래 교차점
         if (v.WallCenter is { } center && InView(center))
             cv.Fill(CellX(center.Col) + CellW, CellY(center.Row) + CellH, GapW, GapH, Theme.Text);
 
         // 6) 말 : 위는 밝게, 아래는 어둡게 칠해 입체감
-        foreach (var p in v.Players.Where(p => InView(p.Position)))
+        foreach (var p in v.Players.Where(p => !p.Finished && InView(p.Position)))
         {
             var pc = Theme.Of(p);
             int x = CellX(p.Position.Col) + 1, y = CellY(p.Position.Row);
