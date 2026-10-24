@@ -206,6 +206,42 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Contains((await replacement.WaitForAsync<LobbyNotice>()).Members,
             m => m.PlayerId == 1 && m.Name == "New A1");
     }
+
+    [Fact]
+    public async Task 없는_방_번호를_지정하면_그_번호로_방을_만들어_네_명이_모인다()
+    {
+        var clients = new TestClient[4];
+        for (int i = 0; i < clients.Length; i++)
+        {
+            clients[i] = await ConnectAsync(new[] { "A1", "B1", "A2", "B2" }[i]);
+            await clients[i].SendAsync(new SelectTeamRequest(i % 2 == 0 ? TeamId.A : TeamId.B, 7));
+            Assert.Equal(7, (await clients[i].WaitForAsync<LobbyNotice>()).RoomId);
+        }
+        Assert.Equal(7, (await clients[0].WaitForAsync<GameStartNotice>()).RoomId);
+
+        // 번호 없이 고른 다음 사람은 7번과 겹치지 않는 새 방으로 간다
+        var next = await ConnectAsync("next");
+        await next.SendAsync(new SelectTeamRequest(TeamId.A));
+        Assert.NotEqual(7, (await next.WaitForAsync<LobbyNotice>()).RoomId);
+    }
+
+    [Fact]
+    public async Task 게임_시작_전에는_팀을_바꿀_수_있고_시작_후에는_바꿀_수_없다()
+    {
+        var player = await ConnectAsync("A1");
+        await player.SendAsync(new SelectTeamRequest(TeamId.A, 3));
+        await player.WaitForAsync<LobbyNotice>();
+        await player.SendAsync(new SelectTeamRequest(TeamId.B, 3));
+        var lobby = await player.WaitForAsync<LobbyNotice>();
+        Assert.Equal(TeamId.B, Assert.Single(lobby.Members).Team);
+        player.Dispose(); // 이 방이 아래 4인 게임과 섞이지 않게 비운다
+        await Task.Delay(300);
+
+        var started = await StartMatchAsync();
+        await started[0].SendAsync(new SelectTeamRequest(TeamId.B));
+        Assert.Contains("시작된 뒤", (await started[0].WaitForAsync<ErrorNotice>()).Message);
+    }
+
     private async Task<TestClient[]> StartMatchAsync()
     {
         var clients = new TestClient[4];

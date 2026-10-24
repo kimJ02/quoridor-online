@@ -182,6 +182,7 @@ public sealed class OnlineGame
 
             case GameOverNotice over:
                 CloseWallPreview();
+                _helpOpen = false; // 도움말에 가려 승패 화면을 못 보고 Enter 로 바로 꺼지지 않도록
                 _gameOver = over;
                 ReconnectStore.Remove(_host, _port, _name);
                 break;

@@ -51,15 +51,39 @@ public sealed class GameRoom
             _slots.Add(new Slot(id, team, session));
             session.Room = this;
             session.PlayerId = id;
+            Log.Info($"ROOM {Id}", $"{session.Label} {TeamName(team)} 입장 ({_slots.Count}/4)");
             await BroadcastLobbyAsync();
             if (_slots.Count != 4) return;
             var ordered = _slots.OrderBy(s => s.Id).ToArray();
             var names = UniqueNames(ordered.Select(s => s.Name));
             _game = Game.CreateTeamGame(names[0], names[1], names[2], names[3]);
+            Log.Good($"ROOM {Id}", "게임 시작: " + string.Join(", ", ordered.Select((s, i) => $"{names[i]}(말 {s.Id})")));
             foreach (var slot in ordered)
                 if (slot.Session != null)
                     await slot.Session.SendAsync(new GameStartNotice(Id, slot.Id, _enableDebugActions));
             await BroadcastStateAsync();
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>게임 시작 전이면 대기실에서 나간다 (팀 다시 고르기). 이미 시작했으면 false.</summary>
+    public async Task<bool> LeaveLobbyAsync(ClientSession session)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (IsStarted) return false;
+            var slot = _slots.FirstOrDefault(s => ReferenceEquals(s.Session, session));
+            if (slot != null)
+            {
+                _slots.Remove(slot);
+                Log.Info($"ROOM {Id}", $"{session.Label} 대기실에서 나감 ({_slots.Count}/4)");
+                if (_slots.Count == 0) { _finished = true; _onClosed(this); }
+                else await BroadcastLobbyAsync();
+            }
+            session.Room = null;
+            session.PlayerId = 0;
+            return true;
         }
         finally { _gate.Release(); }
     }
@@ -84,6 +108,7 @@ public sealed class GameRoom
             session.PlayerId = slot.Id;
             session.ReconnectToken = slot.Token;
             _game.SetConnected(slot.Id, true);
+            Log.Good($"ROOM {Id}", $"{session.Label} 말 {slot.Id} 자리로 복귀");
             await session.SendAsync(new WelcomeResponse(session.Id, slot.Token, true));
             await session.SendAsync(new GameStartNotice(Id, slot.Id, _enableDebugActions));
             await BroadcastStateAsync();
@@ -93,21 +118,23 @@ public sealed class GameRoom
     }
 
     public Task HandleMoveAsync(ClientSession from, Position target, int pawnId = 0, bool special = false) =>
-        ApplyAsync(from, game => game.TryMove(pawnId == 0 ? from.PlayerId : pawnId, target, special, out var error) ? null : error);
+        ApplyAsync(from, $"말 {(pawnId == 0 ? from.PlayerId : pawnId)} {(special ? "특수 " : "")}이동 -> {target}",
+            game => game.TryMove(pawnId == 0 ? from.PlayerId : pawnId, target, special, out var error) ? null : error);
     public Task HandlePlaceWallAsync(ClientSession from, Wall wall) =>
-        ApplyAsync(from, game => game.TryPlaceWall(wall, out var error) ? null : error);
+        ApplyAsync(from, $"벽 {wall}", game => game.TryPlaceWall(wall, out var error) ? null : error);
     public Task HandleUseItemAsync(ClientSession from, ItemKind item, Wall? wall) =>
-        ApplyAsync(from, game => game.TryUseItem(item, wall, out var error) ? null : error);
+        ApplyAsync(from, $"아이템 {item}{(wall is { } w ? $" ({w})" : "")}",
+            game => game.TryUseItem(item, wall, out var error) ? null : error);
 
     public Task HandleDebugSkipAsync(ClientSession from) =>
-        ApplyAsync(from, game => !_enableDebugActions ? "현재 사용할 수 없는 명령입니다."
+        ApplyAsync(from, "[개발용] 차례 넘김", game => !_enableDebugActions ? "현재 사용할 수 없는 명령입니다."
             : game.TryDebugSkipTurn(out var error) ? null : error);
 
     public Task HandleDebugSpawnItemAsync(ClientSession from, ItemKind item) =>
-        ApplyAsync(from, game => !_enableDebugActions ? "현재 사용할 수 없는 명령입니다."
+        ApplyAsync(from, $"[개발용] 아이템 생성 {item}", game => !_enableDebugActions ? "현재 사용할 수 없는 명령입니다."
             : game.TryDebugSpawnItem(from.PlayerId, item, out var error) ? null : error, requireTurn: false);
 
-    private async Task ApplyAsync(ClientSession from, Func<Game, string?> action, bool requireTurn = true)
+    private async Task ApplyAsync(ClientSession from, string description, Func<Game, string?> action, bool requireTurn = true)
     {
         await _gate.WaitAsync();
         try
@@ -117,7 +144,13 @@ public sealed class GameRoom
                 : !_slots.Any(s => s.Id == from.PlayerId && ReferenceEquals(s.Session, from)) ? "이 방의 참가자가 아닙니다."
                 : requireTurn && !_game.CanAct(from.PlayerId) ? "자신 또는 연결이 끊긴 팀원의 차례에만 행동할 수 있습니다."
                 : action(_game);
-            if (error != null) { await from.SendAsync(new ErrorNotice(error)); return; }
+            if (error != null)
+            {
+                Log.Warn($"ROOM {Id}", $"{from.Label} 거절: {description} ({error})");
+                await from.SendAsync(new ErrorNotice(error));
+                return;
+            }
+            Log.Info($"ROOM {Id}", $"{from.Label} {description}");
             await BroadcastStateAsync();
             await FinishIfWonAsync("팀의 두 말이 모두 완주했습니다.");
         }
@@ -140,6 +173,7 @@ public sealed class GameRoom
                 return;
             }
             _game.SetConnected(slot.Id, false);
+            Log.Warn($"ROOM {Id}", $"{left.Label} 연결 끊김 (말 {slot.Id}, 팀원이 대행)");
             await BroadcastStateAsync();
             await FinishIfWonAsync("상대 팀의 모든 연결이 끊어졌습니다.");
         }
@@ -150,6 +184,7 @@ public sealed class GameRoom
     {
         if (_game?.Winner == null) return;
         _finished = true;
+        Log.Good($"ROOM {Id}", $"게임 종료 - {TeamName(_game.Winner.Team)} 승리 ({reason})");
         await BroadcastAsync(new GameOverNotice(_game.Winner.Id, reason));
         _onClosed(this);
     }
@@ -157,6 +192,8 @@ public sealed class GameRoom
     private Task BroadcastLobbyAsync() => BroadcastAsync(new LobbyNotice(Id,
         _slots.OrderBy(s => s.Id).Select(s => new LobbyMember(s.Id, s.Name, s.Team)).ToList()));
     private Task BroadcastAsync(Packet packet) => Task.WhenAll(_slots.Where(s => s.Session != null).Select(s => s.Session!.SendAsync(packet)));
+
+    private static string TeamName(TeamId team) => team == TeamId.A ? "1팀" : "2팀";
 
     private static List<string> UniqueNames(IEnumerable<string> names)
     {
