@@ -103,7 +103,7 @@ public sealed class DebugSpawnItemServerTests
 
     private sealed class Peer(TcpClient tcp) : IDisposable
     {
-        private readonly PacketStream _stream = new(tcp.GetStream());
+        private readonly PacketStream _stream = new(tcp.Client);
         public static async Task<Peer> ConnectAsync(int port)
         {
             var tcp = new TcpClient();

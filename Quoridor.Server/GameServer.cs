@@ -30,8 +30,10 @@ public sealed class GameServer
 
     public async Task RunAsync(CancellationToken ct)
     {
-        var listener = new TcpListener(_bindAddress, _port);
-        listener.Start();
+        // 소켓을 직접 만들어 Bind → Listen → Accept 순서로 접속을 받는다
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        listener.Bind(new IPEndPoint(_bindAddress, _port));
+        listener.Listen(backlog: 16);
         Log.Good("SERVER", $"포트 {_port} 에서 접속 대기 중");
 
         _ = MonitorHeartbeatsAsync(ct);
@@ -40,10 +42,10 @@ public sealed class GameServer
         {
             while (!ct.IsCancellationRequested)
             {
-                var tcp = await listener.AcceptTcpClientAsync(ct);
-                tcp.NoDelay = true; // 작은 패킷을 바로 보내도록 (Nagle 알고리즘 끔)
+                Socket socket = await listener.AcceptAsync(ct); // 접속 하나당 새 소켓
+                socket.NoDelay = true; // 작은 패킷을 바로 보내도록 (Nagle 알고리즘 끔)
 
-                var session = new ClientSession(Interlocked.Increment(ref _nextSessionId), tcp, this);
+                var session = new ClientSession(Interlocked.Increment(ref _nextSessionId), socket, this);
                 _sessions[session.Id] = session;
                 Log.Info("CONNECT", $"#{session.Id} {session.RemoteAddress} (접속자 {_sessions.Count}명)");
 
@@ -56,7 +58,7 @@ public sealed class GameServer
         }
         finally
         {
-            listener.Stop();
+            listener.Close();
             foreach (var s in _sessions.Values) s.Close();
             Log.Warn("SERVER", "서버 종료");
         }

@@ -8,7 +8,7 @@ namespace Quoridor.Server;
 /// </summary>
 public sealed class ClientSession
 {
-    private readonly TcpClient _tcp;
+    private readonly Socket _socket;
     private readonly PacketStream _stream;
     private readonly GameServer _server;
     private readonly CancellationTokenSource _cts = new();
@@ -31,13 +31,13 @@ public sealed class ClientSession
 
     public string Label => IsLoggedIn ? $"#{Id} {Name}" : $"#{Id}";
 
-    public ClientSession(int id, TcpClient tcp, GameServer server)
+    public ClientSession(int id, Socket socket, GameServer server)
     {
         Id = id;
-        _tcp = tcp;
+        _socket = socket;
         _server = server;
-        _stream = new PacketStream(tcp.GetStream());
-        RemoteAddress = tcp.Client.RemoteEndPoint?.ToString() ?? "?";
+        _stream = new PacketStream(socket);
+        RemoteAddress = socket.RemoteEndPoint?.ToString() ?? "?";
     }
 
     public async Task RunAsync(CancellationToken serverToken)
@@ -61,7 +61,7 @@ public sealed class ClientSession
         {
             reason = "서버에서 연결 종료";
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException)
         {
             reason = "연결이 끊어짐";
         }
@@ -133,7 +133,7 @@ public sealed class ClientSession
         {
             await _stream.SendAsync(packet, _cts.Token);
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or OperationCanceledException)
         {
             Close();
         }
@@ -144,7 +144,10 @@ public sealed class ClientSession
     {
         if (Interlocked.Exchange(ref _closed, 1) == 1) return;
         _cts.Cancel();
-        _tcp.Close();
+        try { _socket.Shutdown(SocketShutdown.Both); } // 상대에게 정상 종료(FIN)를 알린다
+        catch (SocketException) { }
+        catch (ObjectDisposedException) { }
+        _socket.Close();
     }
 
     private static string SanitizeName(string? name, int id)

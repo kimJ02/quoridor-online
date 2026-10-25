@@ -65,22 +65,24 @@ public sealed class OnlineGame
     /// <param name="shareAddress">방을 만든 경우, 상대에게 알려 줄 이 PC 의 주소 (대기 화면에 크게 표시)</param>
     public static async Task RunAsync(string host, int port, string name, string? shareAddress = null, TeamId? initialTeam = null, int? initialRoom = null)
     {
-        using var tcp = new TcpClient { NoDelay = true };
+        // 소켓을 직접 만들어 서버에 Connect 한다
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
         {
             try
             {
-                await tcp.ConnectAsync(host, port, timeout.Token);
+                await socket.ConnectAsync(host, port, timeout.Token);
             }
             catch (Exception ex) when (ex is SocketException or OperationCanceledException)
             {
+                socket.Dispose();
                 Renderer.RenderConnectionError($"{host}:{port}", ex is SocketException se ? se.Message : "응답 시간 초과");
                 Console.ReadLine();
                 return;
             }
         }
 
-        using var stream = new PacketStream(tcp.GetStream());
+        using var stream = new PacketStream(socket); // stream 을 닫으면 소켓도 닫힌다
         string? reconnectToken = ReconnectStore.Read(host, port, name);
         await stream.SendAsync(new LoginRequest(name, reconnectToken));
 
@@ -568,7 +570,7 @@ public sealed class OnlineGame
         {
             await _stream.SendAsync(packet, _cts.Token);
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or OperationCanceledException)
         {
             _events.Writer.TryWrite(new DisconnectedEvent("서버로 데이터를 보낼 수 없습니다."));
         }

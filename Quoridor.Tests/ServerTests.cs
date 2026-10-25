@@ -277,7 +277,7 @@ public sealed class ServerTests : IAsyncLifetime
 
     private sealed class TestClient(TcpClient tcp) : IDisposable
     {
-        private readonly PacketStream _stream = new(tcp.GetStream());
+        private readonly PacketStream _stream = new(tcp.Client);
         public string Token { get; set; } = "";
         public bool Reconnected { get; set; }
         public Task SendAsync(Packet packet) => _stream.SendAsync(packet);

@@ -25,7 +25,7 @@ public sealed class PacketStreamTests : IDisposable
         var accept = _listener.AcceptTcpClientAsync();
         await _clientSide.ConnectAsync(IPAddress.Loopback, port);
         _serverSide = await accept;
-        return (new PacketStream(_clientSide.GetStream()), new PacketStream(_serverSide.GetStream()));
+        return (new PacketStream(_clientSide.Client), new PacketStream(_serverSide.Client));
     }
 
     public void Dispose()
