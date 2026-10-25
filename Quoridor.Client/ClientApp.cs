@@ -21,7 +21,7 @@ public static class ClientApp
 
         if (args.Length > 0)
         {
-            int port = args.Length > 1 && int.TryParse(args[1], out var p) ? p : Protocol.DefaultPort;
+            int port = args.Length > 1 && int.TryParse(args[1], out var p) && p is > 0 and < 65536 ? p : Protocol.DefaultPort;
             string name = args.Length > 2 ? args[2] : Ask("닉네임", Environment.UserName);
             TeamId? team = args.Length > 3 && Enum.TryParse<TeamId>(args[3], true, out var selected) && Enum.IsDefined(selected) ? selected : null;
             int? roomId = args.Length > 4 && int.TryParse(args[4], out var room) && room > 0 ? room : null;
@@ -113,7 +113,6 @@ public static class ClientApp
 
     private static void PrepareConsole()
     {
-        Console.InputEncoding = Encoding.UTF8;
         Console.OutputEncoding = Encoding.UTF8;
         Ansi.EnableVirtualTerminal();
 

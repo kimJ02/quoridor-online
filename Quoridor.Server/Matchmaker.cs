@@ -38,26 +38,35 @@ public sealed class Matchmaker
         await _gate.WaitAsync();
         try
         {
-            if (session.Room != null || !Enum.IsDefined(team))
+            if (!Enum.IsDefined(team) || roomId is < 1)
             {
-                await session.SendAsync(new ErrorNotice("이미 방에 참가했거나 팀 선택이 올바르지 않습니다."));
+                await session.SendAsync(new ErrorNotice("팀 또는 방 번호가 올바르지 않습니다."));
                 return;
             }
-            GameRoom? room;
+            // 게임 시작 전 대기실이면 지금 방에서 나온 뒤 다시 고를 수 있다
+            if (session.Room != null && !await session.Room.LeaveLobbyAsync(session))
+            {
+                await session.SendAsync(new ErrorNotice("게임이 시작된 뒤에는 팀을 바꿀 수 없습니다."));
+                return;
+            }
+            GameRoom room;
             lock (_sync)
             {
-                room = roomId.HasValue ? _rooms.GetValueOrDefault(roomId.Value)
+                var existing = roomId.HasValue ? _rooms.GetValueOrDefault(roomId.Value)
                     : _rooms.Values.OrderBy(r => r.Id).FirstOrDefault(r => r.HasSpace(team));
-                if (room == null && !roomId.HasValue)
+                if (existing != null)
                 {
-                    room = new GameRoom(++_nextRoomId, OnRoomClosed, _enableDebugActions);
-                    _rooms.Add(room.Id, room);
+                    room = existing;
                 }
-            }
-            if (room == null)
-            {
-                await session.SendAsync(new ErrorNotice("해당 방을 찾을 수 없습니다."));
-                return;
+                else
+                {
+                    // 방 번호를 지정했는데 아직 없으면 그 번호로 새로 만든다 (네 명이 같은 번호로 모이기)
+                    int id = roomId ?? NextFreeRoomId();
+                    room = new GameRoom(id, OnRoomClosed, _enableDebugActions);
+                    _rooms.Add(id, room);
+                    _nextRoomId = Math.Max(_nextRoomId, id);
+                    Log.Info("MATCH", $"방 {id} 생성");
+                }
             }
             await room.JoinAsync(session, team);
         }
@@ -74,8 +83,19 @@ public sealed class Matchmaker
         finally { _gate.Release(); }
     }
 
+    /// <summary>번호 없이 팀을 고른 경우 쓸 새 방 번호 (지정 번호로 만든 방과 겹치지 않게)</summary>
+    private int NextFreeRoomId()
+    {
+        int id = _nextRoomId + 1;
+        while (_rooms.ContainsKey(id)) id++;
+        return id;
+    }
+
     private void OnRoomClosed(GameRoom room)
     {
-        lock (_sync) _rooms.Remove(room.Id);
+        lock (_sync)
+        {
+            if (_rooms.Remove(room.Id)) Log.Info($"ROOM {room.Id}", "방 정리 완료");
+        }
     }
 }
