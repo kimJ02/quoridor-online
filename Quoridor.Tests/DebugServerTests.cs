@@ -100,7 +100,7 @@ public sealed class DebugServerTests
 
     private sealed class Peer(TcpClient tcp) : IDisposable
     {
-        private readonly PacketStream _stream = new(tcp.GetStream());
+        private readonly PacketStream _stream = new(tcp.Client);
         public Task SendAsync(Packet packet) => _stream.SendAsync(packet);
         public async Task<T> WaitForAsync<T>() where T : Packet
         {

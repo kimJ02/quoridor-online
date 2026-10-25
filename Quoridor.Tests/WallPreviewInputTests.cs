@@ -114,8 +114,8 @@ public sealed class WallPreviewInputTests
         {
             _sender = sender;
             _receiver = receiver;
-            _sendStream = new PacketStream(sender.GetStream());
-            _receiveStream = new PacketStream(receiver.GetStream());
+            _sendStream = new PacketStream(sender.Client);
+            _receiveStream = new PacketStream(receiver.Client);
             var constructor = Assert.Single(typeof(OnlineGame).GetConstructors(PrivateInstance));
             _online = (OnlineGame)constructor.Invoke(new object?[]
             {
