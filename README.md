@@ -32,7 +32,7 @@ C# / .NET 10 콘솔 기반 4인 온라인 2vs2 쿼리도입니다. (서버 권�
 
 - 필요: .NET 10 SDK, (IDE) Visual Studio 2026
 - `play-local.bat`: 빌드 후 서버(개발 명령 허용) + 게임 창 4개 실행
-- `run-server.bat [포트] [--debug]`: 전용 서버만 실행 / `run-client.bat [주소] [포트] [닉네임] [A|B] [방번호]`
+- `run-server.bat [포트] [--no-debug]`: 전용 서버만 실행 (개발용 명령은 기본 허용, `--no-debug` 로 끔) / `run-client.bat [주소] [포트] [닉네임] [A|B] [방번호]`
 - `publish.bat`: exe 를 `dist` 폴더에 직접 만들기
 - 자동 테스트: `dotnet test` (Visual Studio: 테스트 → 모든 테스트 실행)
 - 게임 창을 켜 둔 채 코드를 고치고 빌드하면 MSB3027 오류가 납니다 → 게임 창을 모두 닫고 다시 빌드

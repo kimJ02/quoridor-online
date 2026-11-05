@@ -7,7 +7,7 @@ public class Game
 {
     private const int StartingWalls = 10;
     private const int InventoryCapacity = 2;
-    private const int BoxRefreshRounds = 4;
+    private const int BoxRefreshRounds = 2;
     private const string GameOverMessage = "이미 끝난 게임입니다.";
     private readonly List<Player> _players;
     private readonly List<HistoryEntry> _history = new();

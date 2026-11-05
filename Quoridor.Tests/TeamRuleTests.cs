@@ -271,18 +271,19 @@ public class TeamRuleTests
     }
 
     [Fact]
-    public void 최초_박스는_네_턴_종료_후_빈_중간_행에_두_개_생긴다()
+    public void 최초_박스는_두_턴_종료_후_빈_중간_행에_두_개_생긴다()
     {
         var game = NewTeamGame();
-        for (int round = 0; round < 4; round++)
+        for (int round = 0; round < 2; round++)
         {
             Move(game, 1, round % 2 == 0 ? "d8" : "d9");
             Move(game, 2, round % 2 == 0 ? "d2" : "d1");
             Move(game, 3, round % 2 == 0 ? "f8" : "f9");
-            if (round < 3) Assert.Empty(game.RandomBoxes);
+            if (round < 1) Assert.Empty(game.RandomBoxes);
             Move(game, 4, round % 2 == 0 ? "f2" : "f1");
+            if (round < 1) Assert.Empty(game.RandomBoxes); // 첫 주기 끝에는 아직 없음
         }
-        Assert.Equal(5, game.TurnCount);
+        Assert.Equal(3, game.TurnCount);
         Assert.Equal(2, game.RandomBoxes.Count);
         Assert.Equal(2, game.RandomBoxes.Distinct().Count());
         Assert.All(game.RandomBoxes, box =>
