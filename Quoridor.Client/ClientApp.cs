@@ -53,7 +53,8 @@ public static class ClientApp
         Log.Enabled = false; // 서버 로그가 게임 화면을 덮어쓰지 않도록 끈다
 
         using var cts = new CancellationTokenSource();
-        var serverTask = new GameServer(Protocol.DefaultPort).RunAsync(cts.Token);
+        // 테스트 편의를 위해 방 만들기에서도 개발용 명령(` 차례 넘김, `1~5 아이템 생성)을 허용한다
+        var serverTask = new GameServer(Protocol.DefaultPort, enableDebugActions: true).RunAsync(cts.Token);
 
         // 다른 프로그램이 포트를 쓰고 있으면 서버가 바로 실패한다
         await Task.WhenAny(serverTask, Task.Delay(300));

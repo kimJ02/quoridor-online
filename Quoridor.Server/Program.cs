@@ -8,7 +8,8 @@ Console.Title = "QUORIDOR SERVER";
 
 var portArgument = args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal));
 int port = int.TryParse(portArgument, out var p) ? p : Protocol.DefaultPort;
-bool enableDebugActions = args.Contains("--debug", StringComparer.OrdinalIgnoreCase);
+// 개발용 명령은 기본 허용. 막으려면 --no-debug 로 실행한다
+bool enableDebugActions = !args.Contains("--no-debug", StringComparer.OrdinalIgnoreCase);
 
 Console.ForegroundColor = ConsoleColor.Yellow;
 Console.WriteLine("""
